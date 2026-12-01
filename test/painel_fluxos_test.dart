@@ -218,14 +218,15 @@ class FakeBackend {
       }).toList());
     }
     final action =
-        RegExp(r'^/api/appointments/([\w-]+)/(confirm|complete|cancel)$')
+        RegExp(r'^/api/appointments/([\w-]+)/(confirm|complete|cancel|no-show)$')
             .firstMatch(path);
     if (action != null) {
       final i = appointments.indexWhere((a) => a['id'] == action.group(1));
       final status = {
         'confirm': 'CONFIRMED',
         'complete': 'COMPLETED',
-        'cancel': 'CANCELLED'
+        'cancel': 'CANCELLED',
+        'no-show': 'NO_SHOW'
       }[action.group(2)];
       appointments[i] = {...appointments[i], 'status': status};
       return _json(appointments[i]);
@@ -418,7 +419,7 @@ void main() {
       expect(api.appointments.first['status'], 'SCHEDULED');
     });
 
-    testWidgets('Não compareceu avisa que a API ainda não tem a rota',
+    testWidgets('Não compareceu registra a falta na API',
         (tester) async {
       final api = await openPanel(tester);
       await login(tester);
@@ -428,9 +429,7 @@ void main() {
       await tester.tap(find.text('Não compareceu'));
       await settle(tester);
 
-      expect(api.log.where((r) => r.url.path.contains('no-show')), isEmpty);
-      expect(find.textContaining('Registrar falta ainda não existe na API'),
-          findsOneWidget);
+      expect(api.calls('POST', '/api/appointments/apt-1/no-show'), hasLength(1));
     });
   });
 

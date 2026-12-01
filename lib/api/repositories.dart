@@ -177,25 +177,18 @@ class ScheduleRepository {
   }
 
   // Cada mudança de status tem a sua rota no backend:
-  // POST /api/appointments/:id/confirm | complete | cancel
-  // Falta (NO_SHOW) ainda não existe na API, então eu recuso aqui em vez de
-  // chamar uma rota que não existe.
+  // POST /api/appointments/:id/confirm | complete | cancel | no-show
   Future<void> setStatus(String id, AppointmentStatus status) async {
     if (ctx.demoMode) return;
     final action = switch (status) {
       AppointmentStatus.confirmed => 'confirm',
       AppointmentStatus.completed => 'complete',
       AppointmentStatus.cancelled => 'cancel',
-      AppointmentStatus.noShow => null,
+      AppointmentStatus.noShow => 'no-show',
       AppointmentStatus.scheduled => null,
     };
     if (action == null) {
-      throw ApiException(
-        501,
-        status == AppointmentStatus.noShow
-            ? 'Registrar falta ainda não existe na API. Use "Cancelar horário" por enquanto.'
-            : 'Não há ação para voltar um horário a "aguardando".',
-      );
+      throw ApiException(501, 'Não há ação para voltar um horário a "aguardando".');
     }
     await ctx.api.post('/api/appointments/$id/$action');
   }

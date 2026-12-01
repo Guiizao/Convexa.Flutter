@@ -13,12 +13,16 @@ import '../theme/tokens.dart';
 enum LoadStatus { idle, loading, ready, failed }
 
 class AppState extends ChangeNotifier {
-  AppState({ApiClient? client})
+  AppState({
+    ApiClient? client,
+    ScheduleRepository? schedule,
+    ShiftRepository? shifts,
+  })
       : _ctx = RepositoryContext(api: client ?? ApiClient()) {
     auth = AuthRepository(_ctx);
     services = ServiceRepository(_ctx);
-    schedule = ScheduleRepository(_ctx);
-    shifts = ShiftRepository(_ctx);
+    this.schedule = schedule ?? ScheduleRepository(_ctx);
+    this.shifts = shifts ?? ShiftRepository(_ctx);
     metricsRepo = MetricsRepository(_ctx);
     settingsRepo = SettingsRepository(_ctx);
     notificationsRepo = NotificationRepository(_ctx);
@@ -355,21 +359,32 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  int _dayLoadGeneration = 0;
+  int _monthLoadGeneration = 0;
+
   Future<void> _loadDay(DateTime date) async {
+    final generation = ++_dayLoadGeneration;
+    bool isCurrent() =>
+        generation == _dayLoadGeneration && _isSameDay(date, _selectedDate);
     try {
-      _appointments = await schedule.byDate(date);
+      final loaded = await schedule.byDate(date);
+      if (!isCurrent()) return;
+      _appointments = loaded;
     } on ApiException catch (e) {
+      if (!isCurrent()) return;
       _handleAuthFailure(e);
       _appointments = const [];
     }
     try {
       final loaded = await shifts.forDate(date);
+      if (!isCurrent()) return;
       _shift = loaded.copyWith(
         activeServiceIds: loaded.activeServiceIds.isEmpty
             ? _serviceList.where((s) => s.active).map((s) => s.id).toSet()
             : loaded.activeServiceIds,
       );
     } on ApiException catch (e) {
+      if (!isCurrent()) return;
       _handleAuthFailure(e);
       _shift = WorkShift.initial(date).copyWith(
         activeServiceIds:
@@ -379,9 +394,17 @@ class AppState extends ChangeNotifier {
   }
 
   Future<void> _loadMonth(DateTime month) async {
+    final generation = ++_monthLoadGeneration;
+    bool isCurrent() =>
+        generation == _monthLoadGeneration &&
+        month.year == _visibleMonth.year &&
+        month.month == _visibleMonth.month;
     try {
-      _bookedDays = await schedule.bookedDaysOfMonth(month);
+      final loaded = await schedule.bookedDaysOfMonth(month);
+      if (!isCurrent()) return;
+      _bookedDays = loaded;
     } on ApiException catch (e) {
+      if (!isCurrent()) return;
       _handleAuthFailure(e);
       _bookedDays = const {};
     }

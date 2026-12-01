@@ -151,7 +151,7 @@ class _RoboScreenState extends State<RoboScreen> {
 
   // O número do robô é digitado na hora: nunca vem fixo do servidor.
   Future<String?> _askPhone() {
-    final ctrl = TextEditingController(text: '55');
+    final ctrl = TextEditingController();
     String? erro;
     return showDialog<String>(
       context: context,
@@ -159,7 +159,8 @@ class _RoboScreenState extends State<RoboScreen> {
         builder: (ctx, setD) {
           void confirmar() {
             final d = ctrl.text.replaceAll(RegExp(r'\D'), '');
-            if (d.length < 12 || d.length > 13) return setD(() => erro = 'Use DDI + DDD + número, ex.: 5514999990000');
+            // Em branco: conecta pelo QR Code.
+            if (d.isNotEmpty && (d.length < 12 || d.length > 13)) return setD(() => erro = 'Use DDI + DDD + número, ex.: 5514999990000');
             Navigator.pop(ctx, d);
           }
 
@@ -171,7 +172,7 @@ class _RoboScreenState extends State<RoboScreen> {
                 label: 'WhatsApp que vai virar o robô',
                 controller: ctrl,
                 hint: '5514999990000',
-                helper: 'Com 55 e DDD. Não use o número do dono.',
+                helper: 'Em branco: conecta pelo QR Code. Com número: 55 + DDD (não use o do dono).',
                 error: erro,
                 keyboardType: TextInputType.phone,
                 onSubmitted: (_) => confirmar(),
@@ -179,7 +180,7 @@ class _RoboScreenState extends State<RoboScreen> {
             ),
             actions: [
               TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
-              TextButton(onPressed: confirmar, child: const Text('Gerar código')),
+              TextButton(onPressed: confirmar, child: const Text('Conectar')),
             ],
           );
         },
@@ -192,7 +193,7 @@ class _RoboScreenState extends State<RoboScreen> {
     if (phone == null || !mounted) return;
     await _connectionAction(() async {
         final bot = AppScope.read(context).bot;
-        final r = await bot.pair(phone: phone);
+        final r = await bot.pair(phone: phone.isEmpty ? null : phone);
         if (!mounted) return;
         await showDialog<void>(context: context, builder: (_) => _PairDialog(code: r.code, qr: r.qr));
         final c = await bot.connection();

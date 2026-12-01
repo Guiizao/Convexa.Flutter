@@ -25,15 +25,12 @@ class _AgendaScreenState extends State<AgendaScreen> {
 
   List<Appointment> _apply(List<Appointment> source) => switch (_filter) {
         AgendaFilter.todos => source,
-        AgendaFilter.novos => source
-            .where((a) => a.status == AppointmentStatus.scheduled)
-            .toList(),
-        AgendaFilter.confirmados => source
-            .where((a) => a.status == AppointmentStatus.confirmed)
-            .toList(),
-        AgendaFilter.atendidos => source
-            .where((a) => a.status == AppointmentStatus.completed)
-            .toList(),
+        AgendaFilter.novos =>
+          source.where((a) => a.status == AppointmentStatus.scheduled).toList(),
+        AgendaFilter.confirmados =>
+          source.where((a) => a.status == AppointmentStatus.confirmed).toList(),
+        AgendaFilter.atendidos =>
+          source.where((a) => a.status == AppointmentStatus.completed).toList(),
       };
 
   @override
@@ -91,16 +88,16 @@ class _CalendarCard extends StatelessWidget {
                 icon: Icons.chevron_left_rounded,
                 size: 32,
                 tooltip: 'Mês anterior',
-                onPressed: () => state
-                    .showMonth(DateTime(month.year, month.month - 1)),
+                onPressed: () =>
+                    state.showMonth(DateTime(month.year, month.month - 1)),
               ),
               const SizedBox(width: 6),
               AppIconButton(
                 icon: Icons.chevron_right_rounded,
                 size: 32,
                 tooltip: 'Próximo mês',
-                onPressed: () => state
-                    .showMonth(DateTime(month.year, month.month + 1)),
+                onPressed: () =>
+                    state.showMonth(DateTime(month.year, month.month + 1)),
               ),
             ],
           ),
@@ -120,7 +117,8 @@ class _CalendarCard extends StatelessWidget {
             return Row(
               children: List.generate(7, (col) {
                 final cell = cells[row * 7 + col];
-                if (cell == null) return const Expanded(child: SizedBox(height: 40));
+                if (cell == null)
+                  return const Expanded(child: SizedBox(height: 40));
                 final selected = isSameDay(cell, state.selectedDate);
                 final isToday = isSameDay(cell, today);
                 final hasBooking = state.bookedDays.contains(cell.day);
@@ -148,9 +146,7 @@ class _CalendarCard extends StatelessWidget {
                               '${cell.day}',
                               style: AppType.small.copyWith(
                                 color: selected
-                                    ? (context.isDarkMode
-                                        ? const Color(0xFF04120D)
-                                        : Colors.white)
+                                    ? c.onPrimary
                                     : c.t1,
                                 fontWeight: selected || isToday
                                     ? FontWeight.w600
@@ -165,9 +161,7 @@ class _CalendarCard extends StatelessWidget {
                                 shape: BoxShape.circle,
                                 color: hasBooking
                                     ? (selected
-                                        ? (context.isDarkMode
-                                            ? const Color(0xFF04120D)
-                                            : Colors.white)
+                                        ? c.onPrimary
                                         : c.primary)
                                     : Colors.transparent,
                               ),
@@ -203,8 +197,8 @@ class _CalendarCard extends StatelessWidget {
                   variant: ButtonVariant.secondary,
                   size: ButtonSize.small,
                   expand: true,
-                  onPressed: () => state.selectDate(
-                      today.add(const Duration(days: 1))),
+                  onPressed: () =>
+                      state.selectDate(today.add(const Duration(days: 1))),
                 ),
               ),
             ],
@@ -488,9 +482,13 @@ class AppointmentDetail extends StatelessWidget {
     final c = context.colors;
     final state = AppScope.of(context);
 
+    // Pego o messenger antes de fechar o detalhe, porque depois do pop este
+    // context some. Se a API recusar, o erro aparece no rodapé.
     Future<void> setStatus(AppointmentStatus status) async {
+      final messenger = ScaffoldMessenger.of(context);
       Navigator.of(context).maybePop();
-      await state.setAppointmentStatus(appointment.id, status);
+      final error = await state.setAppointmentStatus(appointment.id, status);
+      if (error != null) showErrorSnack(messenger, c, error);
     }
 
     return AppCard(
@@ -516,12 +514,14 @@ class AppointmentDetail extends StatelessWidget {
                   ],
                 ),
               ),
-              StatusBadge(
-                appointment.channel.label,
-                tone: appointment.channel == BookingChannel.whatsapp
-                    ? BadgeTone.success
-                    : BadgeTone.neutral,
-              ),
+              // A API ainda não diz a origem do horário; sem ela, não chuto.
+              if (appointment.channel != BookingChannel.unknown)
+                StatusBadge(
+                  appointment.channel.label,
+                  tone: appointment.channel == BookingChannel.whatsapp
+                      ? BadgeTone.success
+                      : BadgeTone.neutral,
+                ),
             ],
           ),
           const AppDivider(vertical: Space.lg),
@@ -600,7 +600,7 @@ class AppointmentDetail extends StatelessWidget {
           ),
           const SizedBox(height: Space.md),
           Text(
-            'Ao alterar o status, o agente avisa o cliente pelo WhatsApp automaticamente.',
+            'Com o agente do WhatsApp ligado, o cliente recebe aviso dessa mudança.',
             style: AppType.caption.copyWith(color: c.t3, height: 1.5),
           ),
         ],

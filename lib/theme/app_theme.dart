@@ -5,29 +5,22 @@ import '../state/app_state.dart';
 import 'tokens.dart';
 
 extension ThemeContext on BuildContext {
-  /// Lê as cores já interpoladas pelo [ColorScope]. Sem ele — em testes, por
-  /// exemplo — cai direto no valor final do estado.
+  // Cores já interpoladas pelo ColorScope. Sem ele (nos testes) uso a cor final.
   AppColors get colors =>
       ColorScope.maybeOf(this)?.colors ?? AppScope.of(this).colors;
   bool get isDarkMode => AppScope.of(this).isDark;
 
-  /// Duração das animações de interação (hover, foco, seleção).
-  ///
-  /// Durante a troca de tema devolve zero: quem conduz a transição é o
-  /// [AnimatedColors], e uma animação local por cima faria o componente
-  /// perseguir uma cor que já está mudando — é o que deixava alguns ícones e
-  /// fundos atrasados. Terminada a troca, o hover volta a animar normalmente.
+  // Duração do hover e do foco. Durante a troca de tema devolvo zero, senão o
+  // componente fica correndo atrás de uma cor que já está mudando.
   Duration get reactDuration =>
       (ColorScope.maybeOf(this)?.transitioning ?? false)
           ? Duration.zero
           : kReact;
 }
 
-/// Distribui as cores animadas para toda a árvore.
 class ColorScope extends InheritedWidget {
   final AppColors colors;
 
-  /// True enquanto o tema está cruzando de um valor para outro.
   final bool transitioning;
 
   const ColorScope({
@@ -45,8 +38,7 @@ class ColorScope extends InheritedWidget {
       old.colors != colors || old.transitioning != transitioning;
 }
 
-/// Cruza de um tema para o outro token a token, em vez de trocar tudo num
-/// quadro só. Vale para claro/escuro e para a troca de paleta.
+// Troca de tema cor por cor, animada. Vale para claro/escuro e para a paleta.
 class AnimatedColors extends StatefulWidget {
   final AppColors target;
   final Widget Function(BuildContext, AppColors) builder;
@@ -83,8 +75,7 @@ class _AnimatedColorsState extends State<AnimatedColors>
   void didUpdateWidget(AnimatedColors old) {
     super.didUpdateWidget(old);
     if (widget.target != _to) {
-      // Parte de onde a animação está agora, para uma troca no meio de outra
-      // não dar salto.
+      // Parto da cor atual, para uma troca no meio de outra não dar salto.
       _from = AppColors.lerp(_from, _to, _controller.value);
       _to = widget.target;
       _controller
@@ -116,10 +107,8 @@ class _AnimatedColorsState extends State<AnimatedColors>
   }
 }
 
-/// Recebe as cores já interpoladas pelo [AnimatedColors]. Antes ela derivava
-/// da paleta final, então o ThemeData — que pinta ícone e texto padrão —
-/// saltava para a cor nova enquanto os tokens ainda estavam a meio caminho.
-/// Era isso que fazia alguns ícones "atrasarem" na troca de tema.
+// Monto o ThemeData com as cores já interpoladas, para ícone e texto padrão
+// mudarem junto com o resto da tela.
 ThemeData buildAppTheme(bool isDark, AppColors c) {
   final base = isDark ? ThemeData.dark() : ThemeData.light();
 

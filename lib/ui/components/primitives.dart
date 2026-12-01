@@ -5,6 +5,23 @@ import '../../theme/app_theme.dart';
 import '../../theme/tokens.dart';
 import 'motion.dart';
 
+// Recebo o messenger em vez do context porque quase sempre quem chama acabou
+// de fechar um diálogo.
+void showErrorSnack(
+    ScaffoldMessengerState messenger, AppColors c, String message) {
+  messenger.showSnackBar(
+    SnackBar(
+      content: Text(message, style: AppType.small.copyWith(color: c.t1)),
+      backgroundColor: c.redWash,
+      behavior: SnackBarBehavior.floating,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(Radii.md),
+        side: BorderSide(color: c.red),
+      ),
+    ),
+  );
+}
+
 class AppCard extends StatelessWidget {
   final Widget child;
   final EdgeInsetsGeometry padding;
@@ -45,12 +62,56 @@ class AppCard extends StatelessWidget {
       child: child,
     );
     if (onTap == null) return content;
-    return Material(
-      color: Colors.transparent,
-      child: InkWell(
-        onTap: onTap,
-        borderRadius: BorderRadius.circular(radius),
-        child: content,
+    return _HoverLift(
+      radius: radius,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(radius),
+          child: content,
+        ),
+      ),
+    );
+  }
+}
+
+// Cartão clicável sobe 2 px com sombra no hover: mostra que dá para clicar.
+class _HoverLift extends StatefulWidget {
+  final double radius;
+  final Widget child;
+  const _HoverLift({required this.radius, required this.child});
+
+  @override
+  State<_HoverLift> createState() => _HoverLiftState();
+}
+
+class _HoverLiftState extends State<_HoverLift> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.colors;
+    final reduced = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
+    final up = _hovered && !reduced;
+    return MouseRegion(
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: AnimatedContainer(
+        duration: reduced ? Duration.zero : const Duration(milliseconds: 160),
+        curve: Curves.easeOut,
+        transform: Matrix4.translationValues(0, up ? -2 : 0, 0),
+        decoration: BoxDecoration(
+          borderRadius: BorderRadius.circular(widget.radius),
+          boxShadow: [
+            BoxShadow(
+              color: up ? c.shadow : Colors.transparent,
+              blurRadius: 18,
+              offset: const Offset(0, 6),
+            ),
+          ],
+        ),
+        child: widget.child,
       ),
     );
   }
@@ -416,8 +477,8 @@ class InfoBanner extends StatelessWidget {
           BannerTone.success => Icons.check_circle_outline_rounded,
         };
     return Container(
-      padding: const EdgeInsets.symmetric(
-          horizontal: Space.lg, vertical: Space.md),
+      padding:
+          const EdgeInsets.symmetric(horizontal: Space.lg, vertical: Space.md),
       decoration: BoxDecoration(
         color: bg,
         borderRadius: BorderRadius.circular(Radii.md),
@@ -467,9 +528,8 @@ class MetricTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.colors;
-    final deltaColor = deltaPositive == null
-        ? c.t2
-        : (deltaPositive! ? c.success : c.red);
+    final deltaColor =
+        deltaPositive == null ? c.t2 : (deltaPositive! ? c.success : c.red);
     return AppCard(
       padding: const EdgeInsets.all(Space.lg),
       child: Column(
@@ -510,7 +570,8 @@ class MetricTile extends StatelessWidget {
                     color: deltaColor,
                   ),
                 if (deltaPositive != null) const SizedBox(width: 4),
-                Text(delta!, style: AppType.caption.copyWith(color: deltaColor)),
+                Text(delta!,
+                    style: AppType.caption.copyWith(color: deltaColor)),
               ],
             ),
           ],
@@ -543,8 +604,7 @@ class ResponsiveGrid extends StatelessWidget {
         if (columns < 1) columns = 1;
         if (columns > children.length) columns = children.length;
         if (columns < 1) return const SizedBox.shrink();
-        final itemWidth =
-            (maxWidth - spacing * (columns - 1)) / columns;
+        final itemWidth = (maxWidth - spacing * (columns - 1)) / columns;
         return Wrap(
           spacing: spacing,
           runSpacing: runSpacing,

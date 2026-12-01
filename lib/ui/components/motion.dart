@@ -9,8 +9,7 @@ const _medium = Duration(milliseconds: 320);
 bool _reduced(BuildContext context) =>
     MediaQuery.maybeDisableAnimationsOf(context) ?? false;
 
-/// Troca de aba com fade curto e deslocamento mínimo. Nada de slide longo:
-/// o painel precisa parecer instantâneo, não coreografado.
+// Troca de aba com fade curto. O painel tem que parecer instantâneo.
 class ScreenTransition extends StatelessWidget {
   final int index;
   final Widget child;
@@ -43,7 +42,7 @@ class ScreenTransition extends StatelessWidget {
   }
 }
 
-/// Entrada escalonada de listas. `position` é o índice do item.
+// Entrada escalonada de listas; position é o índice do item.
 class StaggeredEntrance extends StatelessWidget {
   final int position;
   final Widget child;
@@ -72,8 +71,7 @@ class StaggeredEntrance extends StatelessWidget {
   }
 }
 
-/// Número que sobe até o valor final. Usado nos KPIs — o formatador recebe o
-/// valor inteiro já interpolado, então serve para dinheiro e para contagem.
+// Número que sobe até o valor final nos KPIs. Serve para dinheiro e contagem.
 class CountUp extends StatelessWidget {
   final num value;
   final String Function(num) format;
@@ -98,8 +96,7 @@ class CountUp extends StatelessWidget {
   }
 }
 
-/// Bloco cinza pulsante para o estado de carregamento, no lugar de deixar a
-/// tela em branco enquanto a API responde.
+// Bloco pulsante no lugar do conteúdo enquanto a API responde.
 class Skeleton extends StatefulWidget {
   final double? width;
   final double height;

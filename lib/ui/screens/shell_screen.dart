@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import '../../core/date_utils.dart';
 import '../../core/formatters.dart';
@@ -6,17 +7,21 @@ import '../../core/responsive.dart';
 import '../../models/models.dart';
 import '../../state/app_state.dart';
 import '../../theme/app_theme.dart';
+import '../../theme/palettes.dart';
 import '../../theme/tokens.dart';
 import '../brand/logo.dart';
 import '../components/buttons.dart';
+import '../components/command_palette.dart';
 import '../components/motion.dart';
 import '../components/primitives.dart';
+import '../components/theme_gallery.dart';
 import 'agenda_screen.dart';
 import 'configuracoes_screen.dart';
 import 'dashboard_screen.dart';
 import 'encerrar_screen.dart';
 import 'expediente_screen.dart';
 import 'notifications_panel.dart';
+import 'robo_screen.dart';
 import 'servicos_screen.dart';
 
 class NavDestination {
@@ -63,6 +68,12 @@ final navDestinations = <NavDestination>[
     icon: Icons.nightlight_outlined,
     activeIcon: Icons.nightlight_round,
     build: () => const EncerrarScreen(),
+  ),
+  NavDestination(
+    label: 'Robô',
+    icon: Icons.smart_toy_outlined,
+    activeIcon: Icons.smart_toy_rounded,
+    build: () => const RoboScreen(),
   ),
   NavDestination(
     label: 'Configurações',
@@ -149,9 +160,46 @@ class _ShellScreenState extends State<ShellScreen> {
     );
   }
 
+  List<PaletteCommand> _commands() {
+    final state = AppScope.read(context);
+    return [
+      for (var i = 0; i < navDestinations.length; i++)
+        PaletteCommand(
+          label: 'Ir para ${navDestinations[i].label}',
+          group: 'Telas',
+          icon: navDestinations[i].icon,
+          run: () => _select(i),
+        ),
+      PaletteCommand(label: 'Notificações', group: 'Ações', icon: Icons.notifications_none_rounded, run: _openNotifications, keywords: 'avisos'),
+      PaletteCommand(label: 'Atualizar dados', group: 'Ações', icon: Icons.refresh_rounded, run: state.refresh, keywords: 'recarregar'),
+      PaletteCommand(label: 'Escolher tema', group: 'Aparência', icon: Icons.palette_outlined, run: () => showThemePicker(context), keywords: 'cor paleta visual'),
+      PaletteCommand(
+        label: state.isDark ? 'Mudar para o modo claro' : 'Mudar para o modo escuro',
+        group: 'Aparência',
+        icon: state.isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
+        run: state.toggleTheme,
+        keywords: 'tema claro escuro noite',
+      ),
+      for (final p in AppPalette.values)
+        PaletteCommand(label: 'Tema ${p.label}', group: 'Aparência', icon: Icons.circle, run: () => state.setPalette(p), keywords: '${p.description} cor paleta'),
+      PaletteCommand(label: 'Sair da conta', group: 'Conta', icon: Icons.logout_rounded, run: state.signOut, keywords: 'logout'),
+    ];
+  }
+
+  void _openSearch() => showCommandPalette(context, _commands());
+
   @override
   Widget build(BuildContext context) {
-    return Responsive.hasSidebar(context) ? _buildWide() : _buildCompact();
+    return CallbackShortcuts(
+      bindings: {
+        const SingleActivator(LogicalKeyboardKey.keyK, control: true): _openSearch,
+        const SingleActivator(LogicalKeyboardKey.keyK, meta: true): _openSearch,
+      },
+      child: Focus(
+        autofocus: true,
+        child: Responsive.hasSidebar(context) ? _buildWide() : _buildCompact(),
+      ),
+    );
   }
 
   Widget _buildWide() {
@@ -174,6 +222,7 @@ class _ShellScreenState extends State<ShellScreen> {
                 _TopBar(
                   title: navDestinations[_index].label,
                   onNotifications: _openNotifications,
+                  onSearch: _openSearch,
                 ),
                 Expanded(
                   child: Scrollbar(
@@ -211,6 +260,7 @@ class _ShellScreenState extends State<ShellScreen> {
             _CompactTopBar(
               title: navDestinations[_index].label,
               onNotifications: _openNotifications,
+              onSearch: _openSearch,
             ),
             Expanded(
               child: SingleChildScrollView(
@@ -234,6 +284,9 @@ class _ShellScreenState extends State<ShellScreen> {
     );
   }
 }
+
+const double _railItemHeight = 42;
+const double _railItemExtent = 45;
 
 class _SideRail extends StatelessWidget {
   final int index;
@@ -266,8 +319,7 @@ class _SideRail extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // Recolhido, a marca fica centrada na coluna como os ícones; antes
-          // herdava o padding do modo expandido e ficava torta.
+          // Com o menu recolhido, centralizo a marca na coluna dos ícones.
           SizedBox(
             height: 72,
             child: Padding(
@@ -276,22 +328,56 @@ class _SideRail extends StatelessWidget {
               child: Align(
                 alignment:
                     expanded ? Alignment.centerLeft : Alignment.center,
-                child: expanded
-                    ? const ConvexaLogo(size: 24)
-                    : const ConvexaMark(size: 26),
+                child: _BrandLogo(expanded: expanded),
               ),
             ),
           ),
           Expanded(
-            child: ListView.builder(
-              padding: EdgeInsets.symmetric(
-                  horizontal: expanded ? Space.md : Space.md),
-              itemCount: navDestinations.length,
-              itemBuilder: (context, i) => _RailItem(
-                destination: navDestinations[i],
-                active: i == index,
-                expanded: expanded,
-                onTap: () => onSelect(i),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.symmetric(horizontal: Space.md),
+              child: Stack(
+                children: [
+                  // Um destaque só, que desliza até o item escolhido.
+                  AnimatedPositioned(
+                    duration: (MediaQuery.maybeDisableAnimationsOf(context) ?? false)
+                        ? Duration.zero
+                        : const Duration(milliseconds: 220),
+                    curve: Curves.easeOutCubic,
+                    top: index * _railItemExtent,
+                    left: 0,
+                    right: 0,
+                    height: _railItemHeight,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        color: c.primaryWash,
+                        borderRadius: BorderRadius.circular(Radii.md),
+                        border: Border.all(color: c.primary.withValues(alpha: 0.3)),
+                      ),
+                      alignment: Alignment.centerLeft,
+                      child: expanded
+                          ? Container(
+                              width: 3,
+                              height: 18,
+                              decoration: BoxDecoration(
+                                color: c.primary,
+                                borderRadius: BorderRadius.circular(2),
+                              ),
+                            )
+                          : null,
+                    ),
+                  ),
+                  Column(
+                    children: [
+                      for (var i = 0; i < navDestinations.length; i++)
+                        _RailItem(
+                          destination: navDestinations[i],
+                          active: i == index,
+                          expanded: expanded,
+                          onTap: () => onSelect(i),
+                        ),
+                    ],
+                  ),
+                ],
               ),
             ),
           ),
@@ -387,20 +473,16 @@ class _RailItemState extends State<_RailItem> {
     final c = context.colors;
     final active = widget.active;
 
+    // O fundo do item ativo é o destaque que desliza (_SideRail).
     final content = AnimatedContainer(
       duration: context.reactDuration,
-      height: 42,
-      margin: const EdgeInsets.only(bottom: 3),
+      height: _railItemHeight,
+      margin: const EdgeInsets.only(bottom: _railItemExtent - _railItemHeight),
       padding: EdgeInsets.symmetric(
           horizontal: widget.expanded ? Space.md : 0),
       decoration: BoxDecoration(
-        color: active
-            ? c.primaryWash
-            : (_hovered ? c.surf : Colors.transparent),
+        color: !active && _hovered ? c.surf : Colors.transparent,
         borderRadius: BorderRadius.circular(Radii.md),
-        border: Border.all(
-          color: active ? c.primary.withValues(alpha: 0.3) : Colors.transparent,
-        ),
       ),
       child: Row(
         mainAxisAlignment: widget.expanded
@@ -463,12 +545,10 @@ class _RailFooter extends StatelessWidget {
           ),
           const SizedBox(height: Space.sm),
           AppIconButton(
-            icon: state.isDark
-                ? Icons.light_mode_outlined
-                : Icons.dark_mode_outlined,
+            icon: Icons.palette_outlined,
             size: 30,
-            tooltip: state.isDark ? 'Tema claro' : 'Tema escuro',
-            onPressed: state.toggleTheme,
+            tooltip: 'Tema',
+            onPressed: () => showThemePicker(context),
           ),
           const SizedBox(height: Space.sm),
           AppIconButton(
@@ -518,13 +598,11 @@ class _RailFooter extends StatelessWidget {
           children: [
             Expanded(
               child: AppButton(
-                label: state.isDark ? 'Claro' : 'Escuro',
-                icon: state.isDark
-                    ? Icons.light_mode_outlined
-                    : Icons.dark_mode_outlined,
+                label: 'Tema',
+                icon: Icons.palette_outlined,
                 variant: ButtonVariant.ghost,
                 size: ButtonSize.small,
-                onPressed: state.toggleTheme,
+                onPressed: () => showThemePicker(context),
               ),
             ),
             const SizedBox(width: Space.sm),
@@ -544,8 +622,9 @@ class _RailFooter extends StatelessWidget {
 class _TopBar extends StatelessWidget {
   final String title;
   final VoidCallback onNotifications;
+  final VoidCallback onSearch;
 
-  const _TopBar({required this.title, required this.onNotifications});
+  const _TopBar({required this.title, required this.onNotifications, required this.onSearch});
 
   @override
   Widget build(BuildContext context) {
@@ -561,20 +640,33 @@ class _TopBar extends StatelessWidget {
       ),
       child: Row(
         children: [
-          Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(title, style: AppType.h2.copyWith(color: c.t1)),
-              Text(
-                fullDateLabel(state.selectedDate),
-                style: AppType.caption.copyWith(color: c.t2),
-              ),
-            ],
+          Expanded(
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, maxLines: 1, overflow: TextOverflow.ellipsis, style: AppType.h2.copyWith(color: c.t1)),
+                Text(
+                  fullDateLabel(state.selectedDate),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: AppType.caption.copyWith(color: c.t2),
+                ),
+              ],
+            ),
           ),
-          const Spacer(),
-          const _SyncLabel(),
-          const SizedBox(width: Space.md),
+          const SizedBox(width: Space.lg),
+          if (Responsive.isDesktop(context)) ...[
+            SearchLauncher(onTap: onSearch),
+            const SizedBox(width: Space.lg),
+          ] else ...[
+            AppIconButton(icon: Icons.search_rounded, tooltip: 'Buscar (Ctrl+K)', onPressed: onSearch),
+            const SizedBox(width: Space.md),
+          ],
+          if (MediaQuery.sizeOf(context).width >= 1280) ...[
+            const _SyncLabel(),
+            const SizedBox(width: Space.md),
+          ],
           const ShiftIndicator(),
           const SizedBox(width: Space.md),
           AppIconButton(
@@ -599,8 +691,9 @@ class _TopBar extends StatelessWidget {
 class _CompactTopBar extends StatelessWidget {
   final String title;
   final VoidCallback onNotifications;
+  final VoidCallback onSearch;
 
-  const _CompactTopBar({required this.title, required this.onNotifications});
+  const _CompactTopBar({required this.title, required this.onNotifications, required this.onSearch});
 
   @override
   Widget build(BuildContext context) {
@@ -627,18 +720,17 @@ class _CompactTopBar extends StatelessWidget {
                 ),
               ),
               AppIconButton(
-                icon: Icons.refresh_rounded,
+                icon: Icons.search_rounded,
                 size: 34,
-                loading: state.isRefreshing,
-                onPressed: state.refresh,
+                tooltip: 'Buscar',
+                onPressed: onSearch,
               ),
               const SizedBox(width: Space.sm),
               AppIconButton(
-                icon: state.isDark
-                    ? Icons.light_mode_outlined
-                    : Icons.dark_mode_outlined,
+                icon: Icons.palette_outlined,
                 size: 34,
-                onPressed: state.toggleTheme,
+                tooltip: 'Tema',
+                onPressed: () => showThemePicker(context),
               ),
               const SizedBox(width: Space.sm),
               AppIconButton(
@@ -822,5 +914,40 @@ class _SyncLabel extends StatelessWidget {
             : 'Atualizado às ${formatTimeOfDay(synced)}');
 
     return Text(label, style: AppType.caption.copyWith(color: c.t3));
+  }
+}
+
+// Logo e nome da empresa quando a conta tem marca própria; senão, Convexa.
+class _BrandLogo extends StatelessWidget {
+  final bool expanded;
+  const _BrandLogo({required this.expanded});
+
+  @override
+  Widget build(BuildContext context) {
+    final state = AppScope.of(context);
+    final logo = state.brandLogoUrl;
+    final name = state.brandName;
+    if (logo == null && name == null) {
+      return expanded ? const ConvexaLogo(size: 24) : const ConvexaMark(size: 26);
+    }
+    final mark = logo == null
+        ? const ConvexaMark(size: 26)
+        : ClipRRect(
+            borderRadius: BorderRadius.circular(Radii.sm),
+            child: Image.network(logo, width: 28, height: 28, fit: BoxFit.cover,
+                semanticLabel: name ?? 'Logo',
+                errorBuilder: (_, __, ___) => const ConvexaMark(size: 26)),
+          );
+    if (!expanded) return mark;
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      mark,
+      const SizedBox(width: Space.sm),
+      Flexible(
+        child: Text(name ?? state.session?.businessName ?? 'Convexa',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: AppType.h3.copyWith(color: context.colors.t1)),
+      ),
+    ]);
   }
 }

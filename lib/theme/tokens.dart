@@ -10,6 +10,8 @@ class AppColors {
   final Color borderStrong;
   final Color primary;
   final Color primaryText;
+  // Texto e ícone em cima do acento (botão primário, dia escolhido).
+  final Color onPrimary;
   final Color primaryWash;
   final Color amber;
   final Color amberWash;
@@ -34,6 +36,7 @@ class AppColors {
     required this.borderStrong,
     required this.primary,
     required this.primaryText,
+    required this.onPrimary,
     required this.primaryWash,
     required this.amber,
     required this.amberWash,
@@ -50,8 +53,7 @@ class AppColors {
   });
 
 
-  /// Interpola token a token, para a troca de tema ser uma transição e não um
-  /// corte seco. Usado pelo ColorScope no topo da árvore.
+  // Mistura dois temas cor por cor. O ColorScope usa isso na transição.
   static AppColors lerp(AppColors a, AppColors b, double t) {
     if (t <= 0) return a;
     if (t >= 1) return b;
@@ -65,6 +67,7 @@ class AppColors {
         borderStrong: Color.lerp(a.borderStrong, b.borderStrong, t)!,
         primary: Color.lerp(a.primary, b.primary, t)!,
         primaryText: Color.lerp(a.primaryText, b.primaryText, t)!,
+        onPrimary: Color.lerp(a.onPrimary, b.onPrimary, t)!,
         primaryWash: Color.lerp(a.primaryWash, b.primaryWash, t)!,
         amber: Color.lerp(a.amber, b.amber, t)!,
         amberWash: Color.lerp(a.amberWash, b.amberWash, t)!,
@@ -91,6 +94,7 @@ class AppColors {
     borderStrong: Color(0xFF2B4234),
     primary: Color(0xFF2BD96B),
     primaryText: Color(0xFF5CE88C),
+    onPrimary: Color(0xFF04120D),
     primaryWash: Color(0x1F2BD96B),
     amber: Color(0xFFE0973A),
     amberWash: Color(0x1AE0973A),
@@ -116,6 +120,7 @@ class AppColors {
     borderStrong: Color(0xFFC4D2C9),
     primary: Color(0xFF12833F),
     primaryText: Color(0xFF0D6B33),
+    onPrimary: Color(0xFFFFFFFF),
     primaryWash: Color(0x1412833F),
     amber: Color(0xFF9C6212),
     amberWash: Color(0x149C6212),
@@ -132,11 +137,7 @@ class AppColors {
   );
 }
 
-/// Duração única de reação a interação — hover, foco, seleção.
-///
-/// Cada componente tinha a sua (140, 150, 160, 170, 180, 200ms). Como todos
-/// perseguem a cor que o [AnimatedColors] interpola, cada um chegava ao valor
-/// novo num instante diferente e a troca de tema parecia escalonada.
+// Mesma duração em todo componente, para a troca de tema terminar junta.
 const Duration kReact = Duration(milliseconds: 140);
 
 class Space {

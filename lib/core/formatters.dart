@@ -26,9 +26,7 @@ String formatCurrencyCompact(int cents) {
 }
 
 String formatMinutesAsClock(int minutes) {
-  // 1440 é meia-noite do dia seguinte e precisa aparecer como 24:00. Com
-  // `% 1440` ele virava 00:00, e a janela "09:00 às 24:00" era exibida como
-  // "09:00 às 00:00", parecendo dia zerado.
+  // 1440 minutos é a meia-noite do fim do dia e tem que aparecer como 24:00.
   if (minutes >= 24 * 60) {
     final hours = minutes ~/ 60;
     return '${_pad2(hours)}:${_pad2(minutes % 60)}';

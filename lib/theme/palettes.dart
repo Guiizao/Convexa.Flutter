@@ -2,18 +2,18 @@ import 'package:flutter/material.dart';
 
 import 'tokens.dart';
 
-/// Paletas disponíveis no painel.
-///
-/// Cada uma define só o essencial — fundo, superfícies, acento e texto. As
-/// cores semânticas (aviso, erro, sucesso, informação) são compartilhadas por
-/// claridade: verde sempre significa concluído, âmbar sempre significa
-/// atenção. Se elas mudassem junto com a paleta, o usuário teria que reaprender
-/// o significado de cada cor ao trocar de tema.
+// As paletas mudam fundo, superfícies e acento. As cores de status (verde
+// concluído, âmbar atenção, vermelho erro) são iguais em todas, para o
+// significado não mudar junto com o tema.
 enum AppPalette {
   convexa('Convexa', 'Verde da marca'),
+  cinza('Cinza', 'Grafite com botões e ícones brancos'),
   grafite('Grafite', 'Neutro com acento âmbar'),
+  meianoite('Meia-noite', 'Preto total com azul elétrico'),
   indigo('Índigo', 'Azul profundo, sóbrio'),
   ardosia('Ardósia', 'Cinza-azulado com ciano'),
+  lavanda('Lavanda', 'Suave, para salão e estética'),
+  terracota('Terracota', 'Quente, couro e madeira'),
   vinho('Vinho', 'Quente e discreto');
 
   final String label;
@@ -23,14 +23,14 @@ enum AppPalette {
 
   AppColors colors(bool dark) => dark ? _dark[this]! : _light[this]!;
 
-  /// Amostra usada no seletor: fundo, superfície e acento.
+  // Amostra do seletor.
   List<Color> get swatch {
     final c = colors(true);
     return [c.bg, c.surf, c.primary];
   }
 }
 
-/// Semânticas do tema escuro. Iguais em todas as paletas, de propósito.
+// Cores de status do tema escuro, iguais em todas as paletas.
 const _dSuccess = Color(0xFF35C97F);
 const _dAmber = Color(0xFFE0A33A);
 const _dRed = Color(0xFFE55A5A);
@@ -57,6 +57,14 @@ AppColors _mk({
   required Color t3,
 }) {
   Color wash(Color c) => c.withValues(alpha: dark ? 0.12 : 0.09);
+  // Texto em cima do acento: o que der mais contraste (branco no acento escuro,
+  // quase preto no acento claro, como o branco do tema Cinza).
+  double contraste(Color a, Color b) {
+    final la = a.computeLuminance(), lb = b.computeLuminance();
+    return (la > lb ? la + 0.05 : lb + 0.05) / (la > lb ? lb + 0.05 : la + 0.05);
+  }
+  const escuro = Color(0xFF0E0F12);
+  final onPrimary = contraste(primary, Colors.white) >= contraste(primary, escuro) ? Colors.white : escuro;
   return AppColors(
     bg: bg,
     bgElevated: bgElevated,
@@ -67,6 +75,7 @@ AppColors _mk({
     borderStrong: borderStrong,
     primary: primary,
     primaryText: primaryText,
+    onPrimary: onPrimary,
     primaryWash: wash(primary),
     amber: dark ? _dAmber : _lAmber,
     amberWash: wash(dark ? _dAmber : _lAmber),
@@ -84,6 +93,66 @@ AppColors _mk({
 }
 
 final Map<AppPalette, AppColors> _dark = {
+  AppPalette.cinza: _mk(
+    dark: true,
+    bg: const Color(0xFF111214),
+    bgElevated: const Color(0xFF16171A),
+    card: const Color(0xFF1B1C20),
+    surf: const Color(0xFF232429),
+    surfHover: const Color(0xFF2C2E34),
+    border: const Color(0xFF2B2D33),
+    borderStrong: const Color(0xFF42454D),
+    primary: const Color(0xFFF5F5F6),
+    primaryText: const Color(0xFFFFFFFF),
+    t1: const Color(0xFFF5F5F6),
+    t2: const Color(0xFFC2C3C9),
+    t3: const Color(0xFF7C7E87),
+  ),
+  AppPalette.meianoite: _mk(
+    dark: true,
+    bg: const Color(0xFF000000),
+    bgElevated: const Color(0xFF05060A),
+    card: const Color(0xFF0A0C12),
+    surf: const Color(0xFF11141C),
+    surfHover: const Color(0xFF181C27),
+    border: const Color(0xFF171B25),
+    borderStrong: const Color(0xFF262C3B),
+    primary: const Color(0xFF4C8DFF),
+    primaryText: const Color(0xFF7AAAFF),
+    t1: const Color(0xFFEEF2FA),
+    t2: const Color(0xFF8A93A8),
+    t3: const Color(0xFF4E566A),
+  ),
+  AppPalette.lavanda: _mk(
+    dark: true,
+    bg: const Color(0xFF0B0A10),
+    bgElevated: const Color(0xFF100F17),
+    card: const Color(0xFF15141E),
+    surf: const Color(0xFF1D1B29),
+    surfHover: const Color(0xFF262335),
+    border: const Color(0xFF252233),
+    borderStrong: const Color(0xFF3A3550),
+    primary: const Color(0xFFB79CFF),
+    primaryText: const Color(0xFFCDB9FF),
+    t1: const Color(0xFFF1EEF8),
+    t2: const Color(0xFF9A94AD),
+    t3: const Color(0xFF5E5870),
+  ),
+  AppPalette.terracota: _mk(
+    dark: true,
+    bg: const Color(0xFF0D0907),
+    bgElevated: const Color(0xFF130E0B),
+    card: const Color(0xFF19120E),
+    surf: const Color(0xFF221913),
+    surfHover: const Color(0xFF2C2119),
+    border: const Color(0xFF2A2018),
+    borderStrong: const Color(0xFF413126),
+    primary: const Color(0xFFE08A55),
+    primaryText: const Color(0xFFF0A877),
+    t1: const Color(0xFFF5EDE7),
+    t2: const Color(0xFFA8968A),
+    t3: const Color(0xFF6A5B51),
+  ),
   AppPalette.convexa: _mk(
     dark: true,
     bg: const Color(0xFF040A06),
@@ -162,6 +231,66 @@ final Map<AppPalette, AppColors> _dark = {
 };
 
 final Map<AppPalette, AppColors> _light = {
+  AppPalette.cinza: _mk(
+    dark: false,
+    bg: const Color(0xFFE7E8EB),
+    bgElevated: const Color(0xFFF3F4F6),
+    card: const Color(0xFFF8F8FA),
+    surf: const Color(0xFFDEDFE3),
+    surfHover: const Color(0xFFD3D5DA),
+    border: const Color(0xFFD4D6DB),
+    borderStrong: const Color(0xFFB6B9C0),
+    primary: const Color(0xFF26282D),
+    primaryText: const Color(0xFF1B1D21),
+    t1: const Color(0xFF15161A),
+    t2: const Color(0xFF4A4D55),
+    t3: const Color(0xFF858892),
+  ),
+  AppPalette.meianoite: _mk(
+    dark: false,
+    bg: const Color(0xFFF4F7FC),
+    bgElevated: const Color(0xFFFFFFFF),
+    card: const Color(0xFFFFFFFF),
+    surf: const Color(0xFFEAF0FA),
+    surfHover: const Color(0xFFDEE7F6),
+    border: const Color(0xFFDCE4F1),
+    borderStrong: const Color(0xFFBCC9DE),
+    primary: const Color(0xFF1F5FD6),
+    primaryText: const Color(0xFF184CAD),
+    t1: const Color(0xFF0D1321),
+    t2: const Color(0xFF4E5A72),
+    t3: const Color(0xFF8E99AF),
+  ),
+  AppPalette.lavanda: _mk(
+    dark: false,
+    bg: const Color(0xFFF8F6FC),
+    bgElevated: const Color(0xFFFFFFFF),
+    card: const Color(0xFFFFFFFF),
+    surf: const Color(0xFFF0ECF9),
+    surfHover: const Color(0xFFE5DFF4),
+    border: const Color(0xFFE6E0F2),
+    borderStrong: const Color(0xFFCEC4E6),
+    primary: const Color(0xFF6B4BC8),
+    primaryText: const Color(0xFF5638AA),
+    t1: const Color(0xFF17131F),
+    t2: const Color(0xFF5F5873),
+    t3: const Color(0xFF9F98B2),
+  ),
+  AppPalette.terracota: _mk(
+    dark: false,
+    bg: const Color(0xFFFAF5F0),
+    bgElevated: const Color(0xFFFFFFFF),
+    card: const Color(0xFFFFFFFF),
+    surf: const Color(0xFFF3EBE3),
+    surfHover: const Color(0xFFEADDD1),
+    border: const Color(0xFFEADFD4),
+    borderStrong: const Color(0xFFD6C3B2),
+    primary: const Color(0xFFA9521F),
+    primaryText: const Color(0xFF8A4218),
+    t1: const Color(0xFF1E140E),
+    t2: const Color(0xFF6B5A4E),
+    t3: const Color(0xFFA8978A),
+  ),
   AppPalette.convexa: _mk(
     dark: false,
     bg: const Color(0xFFF5F8F6),

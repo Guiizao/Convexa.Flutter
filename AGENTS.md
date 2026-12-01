@@ -18,3 +18,12 @@ On `status: "degraded"` or 0 pivots the index is still building - use your own t
 For literal string sweeps use your native search - do NOT route text sweeps through vexp.
 Repo SOURCE only: logs, dist/, node_modules/ and files outside the repo are NOT indexed.
 <!-- /vexp -->
+## Agent skills
+
+### Issue tracker
+
+Issues ficam no GitHub Issues (Guiizao/Convexa.Flutter), via `gh`. See `docs/agents/issue-tracker.md`.
+
+### Domain docs
+
+Single-context: `CONTEXT.md` + `docs/adr/` na raiz. See `docs/agents/domain.md`.

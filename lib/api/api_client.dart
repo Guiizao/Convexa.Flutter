@@ -5,23 +5,11 @@ import 'package:http/http.dart' as http;
 
 import 'session_store.dart';
 
-// ===========================================================================
-// PONTO DE LIGAÇÃO COM A API — leia antes de mexer.
-//
-// Base URL da API publicada (Dokploy/Traefik):
-//     https://api-convexa.altvia.cloud
-//
-// Para apontar o painel para outro ambiente, passe em tempo de build:
-//     flutter run   -d chrome --dart-define=API_BASE_URL=http://localhost:3000
-//     flutter build web --release --dart-define=API_BASE_URL=https://api-convexa.altvia.cloud
-//
-// Autenticação: POST /api/auth/login devolve um JWT. Todas as demais rotas
-// exigem o header `Authorization: Bearer <token>`. O businessId é derivado
-// do próprio token no servidor — o painel NÃO envia x-business-id.
-//
-// NUNCA colocar chave da OpenAI, token da Meta/WhatsApp ou secret de
-// pagamento neste arquivo. O painel só conversa com a nossa própria API.
-// ===========================================================================
+// Aqui é onde o painel fala com a API. A URL padrão é a de produção e, para
+// apontar para outro ambiente, eu passo no build:
+//   flutter build web --dart-define=API_BASE_URL=http://localhost:3000
+// O businessId sai do token lá no servidor, então não mando header de tenant.
+// Chave da OpenAI, token da Meta ou segredo de pagamento nunca entram aqui.
 
 class ApiException implements Exception {
   final int statusCode;
@@ -66,11 +54,9 @@ class ApiClient {
   String? get token => _token;
   String? get refreshTokenValue => _refreshToken;
 
-  /// Só o access token, sem persistir — usado em testes e fluxos curtos.
   void setToken(String? value) => _token = value;
 
-  /// Guarda a sessão inteira. `persist: true` grava no `localStorage` (web)
-  /// para o "continuar conectado"; `false` mantém só em memória.
+  // Com persist ligado eu gravo no localStorage, que é o "continuar conectado".
   void setSession(String accessToken, String refreshToken,
       {bool persist = true}) {
     _token = accessToken.isEmpty ? null : accessToken;
@@ -113,22 +99,27 @@ class ApiClient {
       _send(() => _http.get(_uri(path, query), headers: _headers(json: false)),
           allowRefresh: allowRefresh);
 
+  // Ação sem corpo (confirmar, cancelar...) vai sem corpo mesmo: o texto
+  // "null" com Content-Type JSON é recusado pelo parser do Express.
   Future<dynamic> post(String path, {Object? body, bool allowRefresh = true}) =>
       _send(
           () => _http.post(_uri(path),
-              headers: _headers(), body: jsonEncode(body)),
+              headers: _headers(json: body != null),
+              body: body == null ? null : jsonEncode(body)),
           allowRefresh: allowRefresh);
 
   Future<dynamic> patch(String path, {Object? body, bool allowRefresh = true}) =>
       _send(
           () => _http.patch(_uri(path),
-              headers: _headers(), body: jsonEncode(body)),
+              headers: _headers(json: body != null),
+              body: body == null ? null : jsonEncode(body)),
           allowRefresh: allowRefresh);
 
   Future<dynamic> put(String path, {Object? body, bool allowRefresh = true}) =>
       _send(
           () => _http.put(_uri(path),
-              headers: _headers(), body: jsonEncode(body)),
+              headers: _headers(json: body != null),
+              body: body == null ? null : jsonEncode(body)),
           allowRefresh: allowRefresh);
 
   Future<dynamic> delete(String path, {bool allowRefresh = true}) => _send(
@@ -146,8 +137,8 @@ class ApiClient {
       throw const ApiException(0, 'Não foi possível falar com o servidor.');
     }
 
-    // Access token dura 15 min. Ao tomar 401, troca pelo refresh token uma vez
-    // e repete a requisição — é o que mantém o painel logado sem pedir a senha.
+    // O access token dura 15 min. Se tomo 401, troco pelo refresh uma vez e
+    // repito a mesma chamada. É isso que mantém o painel logado sem pedir senha.
     if (response.statusCode == 401 &&
         allowRefresh &&
         hasStoredSession &&
@@ -185,9 +176,9 @@ class ApiClient {
     );
   }
 
-  /// A API **rotaciona** o refresh token a cada uso e derruba a sessão inteira
-  /// se um token já revogado voltar. O `_refreshInFlight` garante uma troca por
-  /// vez mesmo quando várias chamadas tomam 401 juntas.
+  // A API troca o refresh token a cada uso e derruba a sessão se um token velho
+  // voltar. Por isso deixo uma renovação só em andamento, mesmo quando várias
+  // chamadas tomam 401 ao mesmo tempo.
   Future<bool> _ensureRefreshed() => _refreshInFlight ??=
       _doRefresh().whenComplete(() => _refreshInFlight = null);
 
@@ -226,16 +217,15 @@ class ApiClient {
 
     _token = access;
     if (refresh.isNotEmpty) _refreshToken = refresh;
-    // Só re-persiste se a sessão já estava persistida (checkbox marcado).
+    // Só regravo se a pessoa marcou "continuar conectado".
     if (_store.hasSession || _store.accessToken != null) {
       _store.save(accessToken: _token!, refreshToken: _refreshToken!);
     }
     return true;
   }
 
-  /// A API garante que `code` é estável entre versões, enquanto `message` é
-  /// texto para humano e pode mudar. Então a decisão é sempre pelo código —
-  /// o texto abaixo é nosso, escrito para quem opera o painel.
+  // Escolho a mensagem pelo code, que a API mantém fixo. O message dela pode
+  // mudar de texto entre versões.
   static String? _messageFor(String? code) => switch (code) {
         'PAST' => 'Esse horário já passou.',
         'CLOSED_DAY' => 'O estabelecimento não atende nesta data.',

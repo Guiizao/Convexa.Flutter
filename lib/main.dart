@@ -12,8 +12,7 @@ void main() {
   WidgetsFlutterBinding.ensureInitialized();
   final state = AppState();
   runApp(ConvexaApp(state: state));
-  // Reidrata "continuar conectado" em segundo plano; enquanto isso o app mostra
-  // um splash (só quando há sessão guardada para restaurar).
+  // Tento restaurar o "continuar conectado" sem travar a abertura do app.
   unawaited(state.restoreSession());
 }
 
@@ -43,9 +42,8 @@ class _ConvexaAppState extends State<ConvexaApp> {
           builder: (context, colors) => MaterialApp(
             title: 'Convexa · Painel',
             debugShowCheckedModeBanner: false,
-            // Zero: quem conduz a transição é o AnimatedColors. Sem isso o
-            // MaterialApp animava o ThemeData por conta própria, com outra
-            // duração e outra curva, e os dois ficavam fora de sincronia.
+            // Deixo zero porque quem anima a troca de tema é o AnimatedColors. Com os
+            // dois animando, as cores saíam de sincronia.
             themeAnimationDuration: Duration.zero,
             theme: buildAppTheme(widget.state.isDark, colors),
             home: widget.state.isRestoringSession
@@ -60,8 +58,6 @@ class _ConvexaAppState extends State<ConvexaApp> {
   }
 }
 
-/// Tela curta entre abrir o painel e o `restoreSession` decidir se há uma
-/// sessão "continuar conectado" válida.
 class _BootSplash extends StatelessWidget {
   const _BootSplash();
 

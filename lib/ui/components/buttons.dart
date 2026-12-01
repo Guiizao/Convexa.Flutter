@@ -32,6 +32,7 @@ class AppButton extends StatefulWidget {
 
 class _AppButtonState extends State<AppButton> {
   bool _hovered = false;
+  bool _pressed = false;
 
   @override
   Widget build(BuildContext context) {
@@ -53,7 +54,7 @@ class _AppButtonState extends State<AppButton> {
         background = _hovered && enabled
             ? Color.lerp(c.primary, Colors.white, 0.12)!
             : c.primary;
-        foreground = context.isDarkMode ? const Color(0xFF04120D) : Colors.white;
+        foreground = c.onPrimary;
         borderColor = null;
       case ButtonVariant.secondary:
         background = _hovered && enabled ? c.surfHover : c.surf;
@@ -96,13 +97,22 @@ class _AppButtonState extends State<AppButton> {
       ],
     );
 
+    // Aperto de 3% ao pressionar: resposta tátil sem atrasar o clique.
+    final reduced = MediaQuery.maybeDisableAnimationsOf(context) ?? false;
     return MouseRegion(
       cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
       onEnter: (_) => setState(() => _hovered = true),
       onExit: (_) => setState(() => _hovered = false),
       child: GestureDetector(
         onTap: enabled ? widget.onPressed : null,
-        child: AnimatedOpacity(
+        onTapDown: enabled ? (_) => setState(() => _pressed = true) : null,
+        onTapUp: (_) => setState(() => _pressed = false),
+        onTapCancel: () => setState(() => _pressed = false),
+        child: AnimatedScale(
+          scale: _pressed && !reduced ? 0.97 : 1,
+          duration: const Duration(milliseconds: 90),
+          curve: Curves.easeOut,
+          child: AnimatedOpacity(
           duration: context.reactDuration,
           opacity: enabled ? 1 : 0.45,
           child: AnimatedContainer(
@@ -120,6 +130,7 @@ class _AppButtonState extends State<AppButton> {
             ),
             child: child,
           ),
+        ),
         ),
       ),
     );

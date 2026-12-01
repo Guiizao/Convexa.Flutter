@@ -1,10 +1,8 @@
 import 'session_store_io.dart'
     if (dart.library.html) 'session_store_web.dart';
 
-/// Guarda os tokens da sessão entre recarregamentos da página.
-///
-/// No Flutter Web usa `window.localStorage`; fora do web (os testes rodam na
-/// VM) não persiste nada — a sessão vive só em memória, como antes.
+// No web guardo os tokens no localStorage. Nos testes, que rodam fora do
+// navegador, a sessão fica só em memória.
 abstract class SessionStore {
   factory SessionStore() = SessionStoreImpl;
 

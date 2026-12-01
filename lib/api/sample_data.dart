@@ -1,8 +1,6 @@
 import '../models/models.dart';
 
-/// Conjunto de dados usado APENAS no modo demonstração, que é opt-in pela
-/// tela de login. Em operação normal o painel lê tudo da API — nada aqui
-/// vaza para o modo conectado.
+// Dados só do modo demonstração. Conectado, o painel lê tudo da API.
 class SampleData {
   static const _serviceCatalog = [
     ('svc-corte', 'Corte masculino', 30, 4000),
@@ -22,14 +20,12 @@ class SampleData {
           ))
       .toList();
 
-  /// Regra única de "este dia tem movimento". `bookedDays` e
-  /// `appointmentsFor` precisam concordar, senão o calendário marca um dia sem
-  /// ponto e a lista mostra atendimentos assim mesmo — foi o que acontecia.
+  // Uma regra só para "este dia tem movimento", usada pelo calendário e pela
+  // lista, para os dois nunca discordarem.
   static bool _hasMovement(DateTime date) =>
       date.weekday != DateTime.sunday && date.day % 7 != 0;
 
-  /// Quantos horários aquele dia tem. Determinístico pela data, para o
-  /// calendário não mudar de conteúdo a cada rebuild.
+  // Depende só da data, para o calendário não mudar a cada rebuild.
   static int _slotsFor(DateTime date) {
     if (!_hasMovement(date)) return 0;
     if (date.weekday == DateTime.saturday) return 6;

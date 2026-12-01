@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/widgets.dart';
 
 import '../api/api_client.dart';
+import '../api/prefs_store.dart';
 import '../api/repositories.dart';
 import '../api/sample_data.dart';
 import '../models/models.dart';
@@ -20,10 +21,22 @@ class AppState extends ChangeNotifier {
     shifts = ShiftRepository(_ctx);
     metricsRepo = MetricsRepository(_ctx);
     settingsRepo = SettingsRepository(_ctx);
-    // Se há sessão guardada (web), o app abre num splash até o restore terminar,
-    // em vez de piscar a tela de login.
+    notificationsRepo = NotificationRepository(_ctx);
+    bot = BotRepository(_ctx);
+    // Se há sessão guardada, mostro um splash até o restore terminar, para a
+    // tela de login não piscar.
     _restoring = _ctx.api.hasStoredSession;
+    // Tema escolhido neste aparelho volta ao abrir o painel.
+    final salvo = _prefs.read(_kPalette);
+    for (final p in AppPalette.values) {
+      if (p.name == salvo) _palette = p;
+    }
+    _isDark = _prefs.read(_kDark) != 'false';
   }
+
+  static const _kPalette = 'convexa.theme.palette';
+  static const _kDark = 'convexa.theme.dark';
+  final PrefsStore _prefs = PrefsStore();
 
   final RepositoryContext _ctx;
   late final AuthRepository auth;
@@ -32,6 +45,13 @@ class AppState extends ChangeNotifier {
   late final ShiftRepository shifts;
   late final MetricsRepository metricsRepo;
   late final SettingsRepository settingsRepo;
+  late final NotificationRepository notificationsRepo;
+  late final BotRepository bot;
+
+  // Notificação nova (cliente marcou, cancelou ou remarcou pelo WhatsApp)
+  // aparece sozinha: confiro a API a cada 30 segundos enquanto há sessão.
+  static const notificationPollInterval = Duration(seconds: 30);
+  Timer? _notificationPoll;
 
   bool _isDark = true;
   AppPalette _palette = AppPalette.convexa;
@@ -100,16 +120,59 @@ class AppState extends ChangeNotifier {
       .where((a) => a.status == AppointmentStatus.completed)
       .fold(0, (sum, a) => sum + a.priceCents);
 
+  // Marca da conta (Configurações > Aparência): nome, logo e paleta que todo
+  // mundo desta empresa vê ao entrar.
+  String? _brandName;
+  String? _brandLogoUrl;
+  String? get brandName => _brandName;
+  String? get brandLogoUrl => _brandLogoUrl;
+
+  void _applyBrand(Map<String, dynamic> appearance) {
+    final name = (appearance['displayName'] as String?)?.trim();
+    final logo = (appearance['logoUrl'] as String?)?.trim();
+    _brandName = name == null || name.isEmpty ? null : name;
+    _brandLogoUrl = logo == null || logo.isEmpty ? null : logo;
+    // A paleta da marca vale para quem ainda não escolheu uma neste aparelho.
+    if (_prefs.read(_kPalette) != null) return;
+    for (final p in AppPalette.values) {
+      if (p.name == appearance['palette']) _palette = p;
+    }
+  }
+
+  // Só o dono salva; devolve a mensagem de erro ou null.
+  Future<String?> saveBrand({String? name, String? logoUrl}) async {
+    try {
+      final current = await bot.load();
+      final appearance = {
+        ...current.appearance,
+        'palette': _palette.name,
+        'displayName': (name ?? '').trim().isEmpty ? null : name!.trim(),
+        'logoUrl': (logoUrl ?? '').trim().isEmpty ? null : logoUrl!.trim(),
+      };
+      final saved = await bot.save(current.copyWith({'appearance': appearance}));
+      _applyBrand(saved.appearance);
+      notifyListeners();
+      return null;
+    } on ApiException catch (e) {
+      return e.statusCode == 403 ? 'Só o dono da conta muda a marca.' : _mutationError(e);
+    }
+  }
+
   void setPalette(AppPalette next) {
     if (next == _palette) return;
     _palette = next;
+    _prefs.write(_kPalette, next.name);
     notifyListeners();
   }
 
-  void toggleTheme() {
-    _isDark = !_isDark;
+  void setDark(bool dark) {
+    if (dark == _isDark) return;
+    _isDark = dark;
+    _prefs.write(_kDark, '$dark');
     notifyListeners();
   }
+
+  void toggleTheme() => setDark(!_isDark);
 
   Future<void> signIn(
     String email,
@@ -133,8 +196,6 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Chamado uma vez no boot. Se havia sessão guardada e ela ainda vale, entra
-  /// direto no painel; senão cai na tela de login sem alarde.
   Future<void> restoreSession() async {
     if (!_restoring) return;
     try {
@@ -174,8 +235,9 @@ class AppState extends ChangeNotifier {
   }
 
   void signOut({String? message}) {
-    // Logout explícito do usuário (sem `message`): avisa o servidor para
-    // revogar o refresh token, sem bloquear a saída se a rede falhar.
+    _settingsLoaded = false;
+    // Quando é a própria pessoa que sai, aviso o servidor para revogar o
+    // refresh token. Se a rede falhar, a saída acontece igual.
     if (message == null && !_demoMode) {
       unawaited(auth.signOutRemote());
     }
@@ -183,6 +245,8 @@ class AppState extends ChangeNotifier {
     _ctx.demoMode = false;
     _demoMode = false;
     _restoring = false;
+    _notificationPoll?.cancel();
+    _notificationPoll = null;
     _session = null;
     _status = message == null ? LoadStatus.idle : LoadStatus.failed;
     _errorMessage = message;
@@ -200,16 +264,14 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Token recusado no meio da sessão: derruba o acesso em vez de deixar o
-  /// painel mostrando tela vazia como se não houvesse dado.
+  // Token recusado no meio do uso: derrubo a sessão com aviso, em vez de
+  // deixar a tela vazia como se não houvesse dado.
   bool _handleAuthFailure(ApiException e) {
     if (!e.isUnauthorized || _demoMode) return false;
     _sessionExpired = true;
     return true;
   }
 
-  /// Falha numa ação de escrita: se o token morreu, derruba a sessão em vez de
-  /// deixar o usuário tentando salvar num painel que já não tem acesso.
   String _mutationError(ApiException e) {
     if (e.isUnauthorized && !_demoMode) {
       signOut(message: 'Sua sessão expirou. Entre novamente.');
@@ -233,8 +295,45 @@ class AppState extends ChangeNotifier {
       _loadMonth(_visibleMonth),
       _loadSettings(),
       _loadMetrics(),
+      _loadNotifications(),
     ]);
     _finishLoadCycle();
+    _startNotificationPoll();
+  }
+
+  // Dispensada some da lista nesta sessão, mesmo que a API ainda a devolva como lida.
+  final Set<String> _dismissed = {};
+
+  Future<void> _loadNotifications() async {
+    if (_demoMode) return;
+    try {
+      _notifications = (await notificationsRepo.feed())
+          .where((n) => !_dismissed.contains(n.id))
+          .toList();
+    } on ApiException catch (e) {
+      _handleAuthFailure(e);
+    }
+  }
+
+  void _startNotificationPoll() {
+    if (_demoMode || _session == null || _notificationPoll != null) return;
+    _notificationPoll = Timer.periodic(notificationPollInterval, (_) async {
+      if (_session == null) return;
+      final before = _notifications.where((n) => !n.read).length;
+      await _loadNotifications();
+      // Chegou pedido novo: a agenda do dia também muda.
+      if (_notifications.where((n) => !n.read).length > before) {
+        await _loadDay(_selectedDate);
+      }
+      if (_sessionExpired) return _finishLoadCycle();
+      notifyListeners();
+    });
+  }
+
+  @override
+  void dispose() {
+    _notificationPoll?.cancel();
+    super.dispose();
   }
 
   Future<void> refresh() async {
@@ -288,12 +387,24 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  // A tela Robô salva por fora; recarrego para Configurações não mostrar o antigo.
+  Future<void> reloadSettings() async {
+    await _loadSettings();
+    notifyListeners();
+  }
+
+  // Só pode salvar o que foi lido da API: com a leitura falha, a tela mostra os
+  // valores padrão e salvar apagaria o WhatsApp do dono e religaria o robô.
+  bool _settingsLoaded = false;
+
   Future<void> _loadSettings() async {
     try {
       _settings = await settingsRepo.load();
+      _settingsLoaded = true;
+      _applyBrand((await bot.load()).appearance);
     } on ApiException catch (e) {
       _handleAuthFailure(e);
-      _settings = const AgentSettings();
+      if (!_settingsLoaded) _settings = const AgentSettings();
     }
   }
 
@@ -310,8 +421,7 @@ class AppState extends ChangeNotifier {
     }
   }
 
-  /// Selecionar um dia de outro mês precisa arrastar o calendário junto,
-  /// senão o painel mostra "Amanhã" enquanto o calendário fica no mês velho.
+  // Se o dia escolhido é de outro mês, o calendário vai junto.
   Future<void> selectDate(DateTime date) async {
     _selectedDate = DateTime(date.year, date.month, date.day);
     final monthChanged = _visibleMonth.year != date.year ||
@@ -365,8 +475,8 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Devolve o motivo pelo qual a pausa não pode entrar, ou null se estiver
-  /// livre. Checa contra a janela do dia, outras pausas e horários já marcados.
+  // Devolvo o motivo da recusa, ou null se a pausa couber. Confiro a janela do
+  // dia, as outras pausas e os horários já marcados.
   String? validateBreak(TimeRange range) {
     if (!range.isValid) return 'O fim precisa ser depois do início.';
     if (range.startMinutes < _shift.hours.startMinutes ||
@@ -411,9 +521,8 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Grava a janela do dia como a faixa semanal daquele dia da semana, que é
-  /// como o backend guarda horário. Abrir/encerrar em si é estado de tela: a
-  /// API ainda não tem o conceito de expediente do dia.
+  // Abrir o expediente grava a janela como jornada daquele dia da semana, que é
+  // como o backend guarda horário, e manda cada pausa como bloqueio.
   Future<void> _persistHours(WorkShift shift) async {
     await shifts.saveWeeklyHours([
       {
@@ -491,6 +600,8 @@ class AppState extends ChangeNotifier {
     }
   }
 
+  // Atualizo a tela na hora e só depois chamo a API. Se ela recusar, volto ao
+  // estado anterior e devolvo a mensagem para a tela mostrar.
   Future<String?> setAppointmentStatus(
       String id, AppointmentStatus status) async {
     final index = _appointments.indexWhere((a) => a.id == id);
@@ -543,6 +654,9 @@ class AppState extends ChangeNotifier {
   }
 
   Future<String?> saveSettings(AgentSettings next) async {
+    if (!_settingsLoaded && !_demoMode) {
+      return 'Não consegui carregar as configurações. Atualize a página antes de salvar.';
+    }
     final previous = _settings;
     _settings = next;
     notifyListeners();
@@ -558,22 +672,66 @@ class AppState extends ChangeNotifier {
   }
 
   void markNotificationsRead() {
-    _notifications = _notifications
-        .map((n) => AppNotification(
-              id: n.id,
-              title: n.title,
-              body: n.body,
-              createdAt: n.createdAt,
-              appointment: n.appointment,
-              read: true,
-            ))
-        .toList();
+    if (unreadCount == 0) return;
+    _notifications = _notifications.map((n) => n.markedRead()).toList();
     notifyListeners();
+    unawaited(notificationsRepo.markRead().catchError((_) {}));
   }
 
   void dismissNotification(String id) {
+    _dismissed.add(id);
     _notifications = _notifications.where((n) => n.id != id).toList();
     notifyListeners();
+    unawaited(notificationsRepo.markRead([id]).catchError((_) {}));
+  }
+
+  // Confirmar ou recusar pela notificação. O horário pode ser de outro dia, que
+  // não está carregado na agenda; por isso chamo a API direto. A API grava o
+  // evento e o n8n avisa o cliente pelo WhatsApp.
+  Future<String?> answerBooking(
+      AppNotification notification, AppointmentStatus status) async {
+    final appointment = notification.appointment;
+    if (appointment == null) return null;
+    try {
+      await schedule.setStatus(appointment.id, status);
+      dismissNotification(notification.id);
+      await _loadDay(_selectedDate);
+      notifyListeners();
+      return null;
+    } on ApiException catch (e) {
+      return _mutationError(e);
+    }
+  }
+
+  // Com o profissional do horário: a lista não repete hora e a remarcação
+  // fica com a mesma pessoa.
+  Future<List<DateTime>> freeSlots(DateTime date, String serviceId,
+      {String? employeeId}) async {
+    try {
+      return await schedule.availability(date, serviceId,
+          employeeId: employeeId, limit: 100);
+    } on ApiException catch (e) {
+      _mutationError(e);
+      return const [];
+    }
+  }
+
+  Future<String?> rescheduleAppointment(String id, DateTime startAt) async {
+    try {
+      await schedule.reschedule(id, startAt);
+      // O pedido foi resolvido: some da lista, como ao confirmar ou recusar.
+      for (final n in _notifications.where((n) =>
+          n.appointment?.id == id && n.kind == NotificationKind.newBooking)) {
+        _dismissed.add(n.id);
+      }
+      _notifications =
+          _notifications.where((n) => !_dismissed.contains(n.id)).toList();
+      await Future.wait([_loadDay(_selectedDate), _loadMonth(_visibleMonth)]);
+      notifyListeners();
+      return null;
+    } on ApiException catch (e) {
+      return _mutationError(e);
+    }
   }
 
   static DateTime _today() {

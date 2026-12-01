@@ -29,8 +29,7 @@ class _EncerrarScreenState extends State<EncerrarScreen> {
 
   bool _touched = false;
 
-  /// Amanhã herda o horário de hoje até você mexer. Antes isso era capturado
-  /// uma única vez, então mudar a janela no Expediente não refletia aqui.
+  // Amanhã herda o horário de hoje até a pessoa mexer.
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
@@ -159,7 +158,8 @@ class _DaySummaryCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           SectionHeader(
-            title: 'Resumo de ${relativeDayLabel(state.selectedDate, DateTime.now()).toLowerCase()}',
+            title:
+                'Resumo de ${relativeDayLabel(state.selectedDate, DateTime.now()).toLowerCase()}',
             subtitle: fullDateLabel(state.selectedDate),
           ),
           ResponsiveGrid(
@@ -195,8 +195,8 @@ class _DaySummaryCard extends StatelessWidget {
               const Spacer(),
               Text(
                 '${formatCurrency(realized)} de ${formatCurrency(expected)}',
-                style: AppType.caption.copyWith(
-                    color: c.t1, fontWeight: FontWeight.w600),
+                style: AppType.caption
+                    .copyWith(color: c.t1, fontWeight: FontWeight.w600),
               ),
             ],
           ),
@@ -247,6 +247,15 @@ class _SummaryTile extends StatelessWidget {
 
 class _PendingConfirmationCard extends StatelessWidget {
   const _PendingConfirmationCard();
+
+  Future<void> _mark(
+      BuildContext context, Appointment a, AppointmentStatus status) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final c = context.colors;
+    final error =
+        await AppScope.read(context).setAppointmentStatus(a.id, status);
+    if (error != null) showErrorSnack(messenger, c, error);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -299,8 +308,7 @@ class _PendingConfirmationCard extends StatelessWidget {
                               Text(
                                 a.customerName,
                                 overflow: TextOverflow.ellipsis,
-                                style:
-                                    AppType.bodyStrong.copyWith(color: c.t1),
+                                style: AppType.bodyStrong.copyWith(color: c.t1),
                               ),
                               Text(
                                 '${a.serviceName} · ${formatCurrency(a.priceCents)}',
@@ -316,8 +324,8 @@ class _PendingConfirmationCard extends StatelessWidget {
                           size: 34,
                           tooltip: 'Foi atendido',
                           color: c.success,
-                          onPressed: () => state.setAppointmentStatus(
-                              a.id, AppointmentStatus.completed),
+                          onPressed: () =>
+                              _mark(context, a, AppointmentStatus.completed),
                         ),
                         const SizedBox(width: 6),
                         AppIconButton(
@@ -325,8 +333,8 @@ class _PendingConfirmationCard extends StatelessWidget {
                           size: 34,
                           tooltip: 'Não compareceu',
                           color: c.red,
-                          onPressed: () => state.setAppointmentStatus(
-                              a.id, AppointmentStatus.noShow),
+                          onPressed: () =>
+                              _mark(context, a, AppointmentStatus.noShow),
                         ),
                       ],
                     ),

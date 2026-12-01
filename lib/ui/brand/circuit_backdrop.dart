@@ -8,7 +8,8 @@ import '../../theme/app_theme.dart';
 
 /// Fundo animado do login: trilhas estilo placa de circuito, com percursos
 /// longos em corredores, desvios de 45 graus, feixes paralelos e ilhas nas
-/// pontas. Alguns percursos recebem um cometa de luz que corre até o destino.
+/// pontas. Alguns percursos recebem um cometa de luz que corre até o destino
+/// e acende a ilha de chegada com um pulso. As cores seguem o acento do tema.
 class CircuitBackdrop extends StatefulWidget {
   /// Reduz densidade e brilho quando o fundo fica atrás do formulário inteiro,
   /// como acontece no celular.
@@ -61,6 +62,7 @@ class _CircuitBackdropState extends State<CircuitBackdrop>
   @override
   Widget build(BuildContext context) {
     final dark = context.isDarkMode;
+    final accent = context.colors.primary;
 
     return IgnorePointer(
       child: RepaintBoundary(
@@ -71,6 +73,7 @@ class _CircuitBackdropState extends State<CircuitBackdrop>
             painter: _CircuitPainter(
               elapsedMs: ms,
               dark: dark,
+              accent: accent,
               strength: widget.subdued ? 0.62 : 1.0,
               dense: !widget.subdued,
             ),
@@ -87,8 +90,9 @@ class _Trace {
   final double phase;
   final double speed;
   final int tone;
+  final Offset end;
 
-  _Trace(this.path, this.length, this.phase, this.speed, this.tone);
+  _Trace(this.path, this.length, this.phase, this.speed, this.tone, this.end);
 }
 
 class _Pad {
@@ -102,26 +106,20 @@ class _Pad {
 class _CircuitPainter extends CustomPainter {
   final double elapsedMs;
   final bool dark;
+  final Color accent;
   final double strength;
   final bool dense;
 
   _CircuitPainter({
     required this.elapsedMs,
     required this.dark,
+    required this.accent,
     required this.strength,
     required this.dense,
   });
 
-  static const _greensDark = [
-    Color(0xFF2BD96B),
-    Color(0xFF17A854),
-    Color(0xFF0E7A3C),
-  ];
-  static const _greensLight = [
-    Color(0xFF0E6B34),
-    Color(0xFF14874A),
-    Color(0xFF1FA65C),
-  ];
+  /// Distância percorrida depois da chegada em que o pulso da ilha se abre.
+  static const _pulse = 170.0; // menor que _rest, para caber no ciclo
 
   static const _streak = 150.0;
   static const _rest = 180.0;
@@ -130,7 +128,11 @@ class _CircuitPainter extends CustomPainter {
   /// separa "placa de circuito" de "rabisco".
   static const _pitch = 26.0;
 
-  List<Color> get _palette => dark ? _greensDark : _greensLight;
+  /// Três tons do acento: o próprio, e dois puxados para o fundo.
+  List<Color> get _palette {
+    final bg = dark ? Colors.black : Colors.white;
+    return [accent, Color.lerp(accent, bg, 0.3)!, Color.lerp(accent, bg, 0.55)!];
+  }
 
   Size? _builtFor;
   List<_Trace> _traces = const [];
@@ -214,7 +216,8 @@ class _CircuitPainter extends CustomPainter {
         length,
         rand.nextDouble(),
         0.05 + rand.nextDouble() * 0.06,
-        rand.nextInt(_palette.length),
+        rand.nextInt(3),
+        pts.last,
       ));
     }
 
@@ -280,14 +283,15 @@ class _CircuitPainter extends CustomPainter {
       ..strokeWidth = 1.0
       ..strokeJoin = StrokeJoin.round;
 
+    final palette = _palette;
     for (final tr in _traces) {
-      tracePaint.color = _palette[tr.tone]
+      tracePaint.color = palette[tr.tone]
           .withValues(alpha: (traceAlpha * strength).clamp(0.0, 1.0).toDouble());
       canvas.drawPath(tr.path, tracePaint);
     }
 
     for (final pad in _pads) {
-      final color = _palette[1]
+      final color = palette[1]
           .withValues(alpha: (padAlpha * strength).clamp(0.0, 1.0).toDouble());
       if (pad.hollow) {
         canvas.drawCircle(
@@ -303,14 +307,40 @@ class _CircuitPainter extends CustomPainter {
       }
     }
 
-    final glow = dark ? _greensDark[0] : _greensLight[2];
-    final core = dark ? const Color(0xFFD6FFEA) : _greensLight[0];
+    final glow = accent;
+    final core = dark
+        ? Color.lerp(accent, Colors.white, 0.78)!
+        : Color.lerp(accent, Colors.black, 0.25)!;
 
     for (final tr in _lit) {
       final cycle = tr.length + _streak + _rest;
       final travelled = (elapsedMs * tr.speed + tr.phase * cycle) % cycle;
       final head = travelled - _streak;
       final tail = head - _streak;
+
+      // Pulso de chegada: um anel que se abre na ilha final e apaga.
+      final arrived = head - tr.length;
+      if (arrived > 0 && arrived < _pulse) {
+        final p = arrived / _pulse;
+        final ease = 1 - math.pow(1 - p, 3).toDouble();
+        final alpha = ((1 - p) * strength).clamp(0.0, 1.0).toDouble();
+        canvas.drawCircle(
+          tr.end,
+          3 + ease * 16,
+          Paint()
+            ..style = PaintingStyle.stroke
+            ..strokeWidth = 1.4
+            ..color = glow.withValues(alpha: alpha * 0.7),
+        );
+        canvas.drawCircle(
+          tr.end,
+          4,
+          Paint()
+            ..color = glow.withValues(alpha: alpha * 0.55)
+            ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 6),
+        );
+      }
+
       if (head <= 0 || tail >= tr.length) continue;
 
       final from = tail.clamp(0.0, tr.length);
@@ -430,6 +460,7 @@ class _CircuitPainter extends CustomPainter {
   bool shouldRepaint(covariant _CircuitPainter old) =>
       old.elapsedMs != elapsedMs ||
       old.dark != dark ||
+      old.accent != accent ||
       old.strength != strength;
 }
 

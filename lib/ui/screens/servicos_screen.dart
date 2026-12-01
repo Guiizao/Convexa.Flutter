@@ -59,8 +59,7 @@ class _ServicosScreenState extends State<ServicosScreen> {
                         label: 'Manter',
                         variant: ButtonVariant.secondary,
                         expand: true,
-                        onPressed: () =>
-                            Navigator.of(dialogContext).pop(false),
+                        onPressed: () => Navigator.of(dialogContext).pop(false),
                       ),
                     ),
                     const SizedBox(width: Space.md),
@@ -186,7 +185,8 @@ class _ServicosScreenState extends State<ServicosScreen> {
                           ),
                           focusedBorder: OutlineInputBorder(
                             borderRadius: BorderRadius.circular(Radii.md),
-                            borderSide: BorderSide(color: c.primary, width: 1.5),
+                            borderSide:
+                                BorderSide(color: c.primary, width: 1.5),
                           ),
                         ),
                       ),
@@ -314,8 +314,12 @@ class _ServiceRow extends StatelessWidget {
           ],
           AppSwitch(
             value: service.active,
-            onChanged: (v) =>
-                state.saveService(service.copyWith(active: v)),
+            onChanged: (v) async {
+              final messenger = ScaffoldMessenger.of(context);
+              final error =
+                  await state.saveService(service.copyWith(active: v));
+              if (error != null) showErrorSnack(messenger, c, error);
+            },
           ),
           const SizedBox(width: Space.sm),
           AppIconButton(

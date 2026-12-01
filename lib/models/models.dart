@@ -127,6 +127,8 @@ class Appointment {
   final DateTime endAt;
   final String customerName;
   final String? customerPhone;
+  final String? serviceId;
+  final String? employeeId;
   final String serviceName;
   final int priceCents;
   final int durationMinutes;
@@ -146,6 +148,8 @@ class Appointment {
     required this.status,
     this.channel = BookingChannel.unknown,
     this.customerPhone,
+    this.serviceId,
+    this.employeeId,
     this.notes,
     this.prepaid = false,
   });
@@ -157,6 +161,8 @@ class Appointment {
         endAt: endAt,
         customerName: customerName,
         customerPhone: customerPhone,
+        serviceId: serviceId,
+        employeeId: employeeId,
         serviceName: serviceName,
         priceCents: priceCents,
         durationMinutes: durationMinutes,
@@ -180,6 +186,10 @@ class Appointment {
           start.add(Duration(minutes: duration)),
       customerName: (customer['name'] ?? json['customerName'] ?? '').toString(),
       customerPhone: (customer['phone'] ?? json['customerPhone'])?.toString(),
+      serviceId: (json['serviceId'] ?? service['id'])?.toString(),
+      employeeId: (json['employeeId'] ??
+              (json['employee'] as Map<String, dynamic>?)?['id'])
+          ?.toString(),
       serviceName: (service['name'] ?? json['serviceName'] ?? '').toString(),
       priceCents: (json['priceCents'] as num?)?.toInt() ?? 0,
       durationMinutes: duration,
@@ -281,6 +291,14 @@ class AgentSettings {
   final bool voiceAssistantEnabled;
   final String ownerPhone;
   final String agentPhone;
+  // Avisos (GET/PUT /api/business/notification-settings).
+  final bool notifyNewBooking;
+  final bool notifyCancellation;
+  final bool notifyReschedule;
+  final bool dailySummary;
+  final bool afterServiceMessage;
+  final String reviewUrl;
+  final int returnReminderDays;
 
   const AgentSettings({
     this.agentEnabled = true,
@@ -297,6 +315,13 @@ class AgentSettings {
     this.voiceAssistantEnabled = false,
     this.ownerPhone = '',
     this.agentPhone = '',
+    this.notifyNewBooking = true,
+    this.notifyCancellation = true,
+    this.notifyReschedule = true,
+    this.dailySummary = true,
+    this.afterServiceMessage = true,
+    this.reviewUrl = '',
+    this.returnReminderDays = 30,
   });
 
   AgentSettings copyWith({
@@ -314,6 +339,13 @@ class AgentSettings {
     bool? voiceAssistantEnabled,
     String? ownerPhone,
     String? agentPhone,
+    bool? notifyNewBooking,
+    bool? notifyCancellation,
+    bool? notifyReschedule,
+    bool? dailySummary,
+    bool? afterServiceMessage,
+    String? reviewUrl,
+    int? returnReminderDays,
   }) =>
       AgentSettings(
         agentEnabled: agentEnabled ?? this.agentEnabled,
@@ -333,6 +365,13 @@ class AgentSettings {
             voiceAssistantEnabled ?? this.voiceAssistantEnabled,
         ownerPhone: ownerPhone ?? this.ownerPhone,
         agentPhone: agentPhone ?? this.agentPhone,
+        notifyNewBooking: notifyNewBooking ?? this.notifyNewBooking,
+        notifyCancellation: notifyCancellation ?? this.notifyCancellation,
+        notifyReschedule: notifyReschedule ?? this.notifyReschedule,
+        dailySummary: dailySummary ?? this.dailySummary,
+        afterServiceMessage: afterServiceMessage ?? this.afterServiceMessage,
+        reviewUrl: reviewUrl ?? this.reviewUrl,
+        returnReminderDays: returnReminderDays ?? this.returnReminderDays,
       );
 
   factory AgentSettings.fromJson(Map<String, dynamic> json) => AgentSettings(
@@ -450,6 +489,8 @@ class ServiceShare {
       );
 }
 
+enum NotificationKind { newBooking, cancelled, rescheduled, confirmed, other }
+
 class AppNotification {
   final String id;
   final String title;
@@ -457,6 +498,7 @@ class AppNotification {
   final DateTime createdAt;
   final Appointment? appointment;
   final bool read;
+  final NotificationKind kind;
 
   const AppNotification({
     required this.id,
@@ -465,5 +507,68 @@ class AppNotification {
     required this.createdAt,
     this.appointment,
     this.read = false,
+    this.kind = NotificationKind.newBooking,
   });
+
+  AppNotification markedRead() => AppNotification(
+        id: id,
+        title: title,
+        body: body,
+        createdAt: createdAt,
+        appointment: appointment,
+        read: true,
+        kind: kind,
+      );
+
+  // Evento de GET /api/notifications: o que o cliente fez pelo WhatsApp.
+  factory AppNotification.fromEvent(Map<String, dynamic> json) {
+    final appointment = Appointment.fromJson(
+        (json['appointment'] as Map<String, dynamic>?) ?? const {});
+    final who = appointment.customerName.isEmpty
+        ? 'Um cliente'
+        : appointment.customerName;
+    final when = _dayAndTime(appointment.startAt);
+    final previous =
+        DateTime.tryParse((json['previousStartAt'] ?? '').toString())?.toLocal();
+    final (kind, title, body) = switch (json['type']) {
+      'CREATED' => (
+          NotificationKind.newBooking,
+          'Novo agendamento pelo WhatsApp',
+          '$who marcou ${appointment.serviceName} para $when.',
+        ),
+      'CANCELLED' => (
+          NotificationKind.cancelled,
+          'Cliente cancelou',
+          '$who cancelou ${appointment.serviceName} de $when. O horário ficou livre.',
+        ),
+      'RESCHEDULED' => (
+          NotificationKind.rescheduled,
+          'Cliente remarcou',
+          '$who passou ${appointment.serviceName}${previous == null ? '' : ' de ${_dayAndTime(previous)}'} para $when.',
+        ),
+      'CONFIRMED' => (
+          NotificationKind.confirmed,
+          'Presença confirmada',
+          '$who confirmou ${appointment.serviceName} de $when.',
+        ),
+      _ => (NotificationKind.other, 'Atualização na agenda', '$who, $when.'),
+    };
+    return AppNotification(
+      id: (json['id'] ?? '').toString(),
+      title: title,
+      body: body,
+      createdAt:
+          DateTime.tryParse((json['createdAt'] ?? '').toString())?.toLocal() ??
+              DateTime.now(),
+      appointment: appointment,
+      read: json['readAt'] != null,
+      kind: kind,
+    );
+  }
+
+  static String _dayAndTime(DateTime d) {
+    const days = ['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'];
+    String two(int v) => v.toString().padLeft(2, '0');
+    return '${days[d.weekday - 1]}, ${two(d.day)}/${two(d.month)} às ${two(d.hour)}:${two(d.minute)}';
+  }
 }

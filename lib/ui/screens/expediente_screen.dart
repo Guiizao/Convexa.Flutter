@@ -399,8 +399,7 @@ class _HoursCard extends StatelessWidget {
             subtitle:
                 'Define quais horários o agente pode oferecer no WhatsApp.',
           ),
-          // Três campos lado a lado não cabem em 375px: o valor era cortado no
-          // meio. Abaixo de 560px o intervalo desce para a própria linha.
+          // Abaixo de 560px o intervalo desce para a própria linha, senão o valor corta.
           LayoutBuilder(
             builder: (context, constraints) {
               final abertura = TimePickerField(

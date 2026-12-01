@@ -12,7 +12,8 @@ class ConvexaMark extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final fill = color ?? brandGreen;
+    // A marca acompanha o acento do tema (verde no Convexa, branco no Cinza).
+    final fill = color ?? context.colors.primary;
     return Container(
       width: size,
       height: size,
@@ -23,7 +24,7 @@ class ConvexaMark extends StatelessWidget {
         child: Text(
           'c.',
           style: TextStyle(
-            color: const Color(0xFF04120B),
+            color: color == null ? context.colors.onPrimary : const Color(0xFF04120B),
             fontSize: size * 0.5,
             height: 1,
             fontWeight: FontWeight.w700,
@@ -51,29 +52,34 @@ class ConvexaLogo extends StatelessWidget {
           ConvexaMark(size: size),
           SizedBox(width: size * 0.36),
         ],
-        Text.rich(
-          TextSpan(
-            children: [
-              TextSpan(
-                text: 'convexa',
-                style: TextStyle(
-                  color: c.t1,
-                  fontSize: size * 0.86,
-                  height: 1,
-                  fontWeight: FontWeight.w600,
-                  letterSpacing: -size * 0.035,
+        Flexible(
+          child: Text.rich(
+            maxLines: 1,
+            softWrap: false,
+            overflow: TextOverflow.fade,
+            TextSpan(
+              children: [
+                TextSpan(
+                  text: 'convexa',
+                  style: TextStyle(
+                    color: c.t1,
+                    fontSize: size * 0.86,
+                    height: 1,
+                    fontWeight: FontWeight.w600,
+                    letterSpacing: -size * 0.035,
+                  ),
                 ),
-              ),
-              TextSpan(
-                text: '.',
-                style: TextStyle(
-                  color: brandGreen,
-                  fontSize: size * 0.86,
-                  height: 1,
-                  fontWeight: FontWeight.w700,
+                TextSpan(
+                  text: '.',
+                  style: TextStyle(
+                    color: c.primary,
+                    fontSize: size * 0.86,
+                    height: 1,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
-              ),
-            ],
+              ],
+            ),
           ),
         ),
       ],

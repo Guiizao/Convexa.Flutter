@@ -1,7 +1,7 @@
 import 'session_store.dart';
 
-/// Fora do Flutter Web (VM, testes) não há `localStorage`. A sessão continua
-/// valendo enquanto o app estiver aberto, mas não sobrevive a um restart.
+// Fora do web não existe localStorage: a sessão vale enquanto o app estiver
+// aberto.
 class SessionStoreImpl implements SessionStore {
   String? _access;
   String? _refresh;

@@ -79,8 +79,7 @@ class DashboardScreen extends StatelessWidget {
               icon: Icons.download_outlined,
               variant: ButtonVariant.secondary,
               size: ButtonSize.small,
-              // API: GET /api/metrics/export?month=YYYY-MM devolve o CSV/PDF
-              // consolidado para contabilidade. Ainda não implementado.
+              // Exportar relatório ainda não tem rota na API.
               onPressed: () => ScaffoldMessenger.of(context).showSnackBar(
                 const SnackBar(
                   content: Text('Exportação será ligada ao endpoint de relatórios.'),

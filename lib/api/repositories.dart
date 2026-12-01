@@ -531,8 +531,9 @@ class BotRepository {
 
   // Código de 8 letras para digitar no celular do robô (Aparelhos conectados)
   // e o QR para escanear, quando a Evolution devolve.
-  Future<({String? code, String? qr})> pair() async {
-    final r = _asMap(await ctx.api.post('/api/bot/connection/pair'));
+  // `phone`: número do robô com DDI e DDD; sem ele, a Evolution devolve só o QR.
+  Future<({String? code, String? qr})> pair({String? phone}) async {
+    final r = _asMap(await ctx.api.post('/api/bot/connection/pair', body: {if (phone != null) 'phone': phone}));
     return (code: r['pairingCode'] as String?, qr: r['qrBase64'] as String?);
   }
 }

@@ -149,14 +149,56 @@ class _RoboScreenState extends State<RoboScreen> {
     }
   }
 
-  Future<void> _pair() => _connectionAction(() async {
+  // O número do robô é digitado na hora: nunca vem fixo do servidor.
+  Future<String?> _askPhone() {
+    final ctrl = TextEditingController(text: '55');
+    String? erro;
+    return showDialog<String>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setD) {
+          void confirmar() {
+            final d = ctrl.text.replaceAll(RegExp(r'\D'), '');
+            if (d.length < 12 || d.length > 13) return setD(() => erro = 'Use DDI + DDD + número, ex.: 5514999990000');
+            Navigator.pop(ctx, d);
+          }
+
+          return AlertDialog(
+            title: const Text('Número do robô'),
+            content: SizedBox(
+              width: 360,
+              child: AppTextField(
+                label: 'WhatsApp que vai virar o robô',
+                controller: ctrl,
+                hint: '5514999990000',
+                helper: 'Com 55 e DDD. Não use o número do dono.',
+                error: erro,
+                keyboardType: TextInputType.phone,
+                onSubmitted: (_) => confirmar(),
+              ),
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancelar')),
+              TextButton(onPressed: confirmar, child: const Text('Gerar código')),
+            ],
+          );
+        },
+      ),
+    ).whenComplete(ctrl.dispose);
+  }
+
+  Future<void> _pair() async {
+    final phone = await _askPhone();
+    if (phone == null || !mounted) return;
+    await _connectionAction(() async {
         final bot = AppScope.read(context).bot;
-        final r = await bot.pair();
+        final r = await bot.pair(phone: phone);
         if (!mounted) return;
         await showDialog<void>(context: context, builder: (_) => _PairDialog(code: r.code, qr: r.qr));
         final c = await bot.connection();
         if (mounted) setState(() => _connection = c);
       });
+  }
 
   Future<void> _restart() => _connectionAction(() async {
         final c = await AppScope.read(context).bot.restart();

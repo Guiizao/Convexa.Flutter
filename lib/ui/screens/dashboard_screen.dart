@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 
-import '../../core/date_utils.dart';
 import '../../core/formatters.dart';
 import '../../core/responsive.dart';
 import '../../state/app_state.dart';
@@ -18,7 +17,6 @@ class DashboardScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final state = AppScope.of(context);
     final m = state.metrics;
-    final now = DateTime.now();
 
     if (state.isLoading && m.isEmpty) {
       return Column(
@@ -68,9 +66,8 @@ class DashboardScreen extends StatelessWidget {
           children: [
             Expanded(
               child: SectionHeader(
-                title: monthYearLabel(now),
-                subtitle:
-                    'Comparado com ${monthYearLabel(DateTime(now.year, now.month - 1))}.',
+                title: 'Últimos 30 dias',
+                subtitle: 'Comparado com os 30 dias anteriores.',
                 padding: EdgeInsets.zero,
               ),
             ),
@@ -100,11 +97,11 @@ class DashboardScreen extends StatelessWidget {
               icon: Icons.people_outline_rounded,
               delta: m.customersDelta == 0
                   ? null
-                  : '${m.customersDelta > 0 ? '+' : ''}${m.customersDelta} vs mês anterior',
+                  : '${m.customersDelta > 0 ? '+' : ''}${m.customersDelta} vs 30 dias antes',
               deltaPositive: m.customersDelta >= 0,
             ),
             MetricTile(
-              label: 'Receita do mês',
+              label: 'Receita em 30 dias',
               value: formatCurrencyCompact(m.revenueCents),
               count: m.revenueCents,
               format: (v) => formatCurrencyCompact(v.round()),
@@ -172,7 +169,7 @@ class _RevenueCard extends StatelessWidget {
               const Expanded(
                 child: SectionHeader(
                   title: 'Receita por semana',
-                  subtitle: 'Mês atual contra o anterior.',
+                  subtitle: 'Últimos 30 dias contra os 30 anteriores.',
                   padding: EdgeInsets.zero,
                 ),
               ),
@@ -234,7 +231,7 @@ class _ServicesCard extends StatelessWidget {
         children: [
           const SectionHeader(
             title: 'Serviços mais pedidos',
-            subtitle: 'Onde está a demanda real do mês.',
+            subtitle: 'Onde está a demanda dos últimos 30 dias.',
           ),
           Center(
             child: DonutChart(

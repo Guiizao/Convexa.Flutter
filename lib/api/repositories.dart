@@ -385,11 +385,50 @@ class MetricsRepository {
   final RepositoryContext ctx;
   MetricsRepository(this.ctx);
 
-  // A API ainda não tem rota de métricas. Até ter, devolvo vazio em vez de
-  // inventar número.
+  // shortcut: a API ainda não tem rota de métricas; o painel soma os agendamentos
+  // reais dos últimos 30 dias e dos 30 anteriores. Trocar pela rota quando existir.
   Future<DashboardMetrics> monthly(DateTime month, DateTime compareTo) async {
     if (ctx.demoMode) return SampleData.metrics();
-    return const DashboardMetrics();
+    final hoje = DateTime.now();
+    final fim = DateTime(hoje.year, hoje.month, hoje.day + 1);
+    final ini = fim.subtract(const Duration(days: 30));
+    final iniAnterior = ini.subtract(const Duration(days: 30));
+    final todos = await ScheduleRepository(ctx)._range(iniAnterior, fim);
+    final atual = todos.where((a) => !a.startAt.isBefore(ini)).toList();
+    final anterior = todos.where((a) => a.startAt.isBefore(ini)).toList();
+
+    bool feito(Appointment a) => a.status == AppointmentStatus.completed;
+    int receita(Iterable<Appointment> l) => l.where(feito).fold(0, (s, a) => s + a.priceCents);
+    int clientes(List<Appointment> l) => l.where(feito).map((a) => a.customerPhone ?? a.customerName).toSet().length;
+    int semana(List<Appointment> l, DateTime de) {
+      final ate = de.add(const Duration(days: 7));
+      return receita(l.where((a) => !a.startAt.isBefore(de) && a.startAt.isBefore(ate)));
+    }
+
+    final feitos = atual.where(feito).toList();
+    final r = receita(atual);
+    final rAnterior = receita(anterior);
+    final porServico = <String, int>{};
+    for (final a in feitos) {
+      porServico[a.serviceName] = (porServico[a.serviceName] ?? 0) + 1;
+    }
+    final ranking = porServico.entries.toList()..sort((a, b) => b.value.compareTo(a.value));
+    return DashboardMetrics(
+      customersCount: clientes(atual),
+      customersDelta: clientes(atual) - clientes(anterior),
+      revenueCents: r,
+      revenueDeltaPercent: rAnterior == 0 ? 0 : ((r - rAnterior) * 100 / rAnterior).round(),
+      averageTicketCents: feitos.isEmpty ? 0 : r ~/ feitos.length,
+      cancellationsCount: atual.where((a) => a.status == AppointmentStatus.cancelled).length,
+      noShowCount: atual.where((a) => a.status == AppointmentStatus.noShow).length,
+      revenueByWeek: [
+        for (var i = 0; i < 4; i++)
+          PeriodRevenue('Semana ${i + 1}', semana(anterior, iniAnterior.add(Duration(days: 7 * i))), semana(atual, ini.add(Duration(days: 7 * i)))),
+      ],
+      serviceShares: [
+        for (final e in ranking.take(5)) ServiceShare(e.key, e.value, (e.value * 1000 / feitos.length).round() / 10),
+      ],
+    );
   }
 }
 
